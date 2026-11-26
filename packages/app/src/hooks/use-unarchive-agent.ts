@@ -18,8 +18,11 @@ function useIsAgentUnarchiving({ serverId, agentId }: UnarchiveAgentTarget): boo
 export async function runAgentUnarchive(input: {
   serverId: string;
   agentId: string;
-  client: { refreshAgent: (agentId: string) => Promise<unknown> } | null;
+  client: {
+    refreshAgent: (agentId: string) => Promise<{ historyDiverged?: boolean } | void>;
+  } | null;
   isConnected: boolean;
+  onHistoryDiverged?: () => void;
 }): Promise<boolean> {
   const { serverId, agentId, client, isConnected } = input;
   if (!client || !isConnected || isAgentUnarchiving({ serverId, agentId })) {
@@ -27,7 +30,8 @@ export async function runAgentUnarchive(input: {
   }
   const token = beginAgentUnarchive({ serverId, agentId });
   try {
-    await client.refreshAgent(agentId);
+    const refreshed = await client.refreshAgent(agentId);
+    if (refreshed?.historyDiverged) input.onHistoryDiverged?.();
     return true;
   } finally {
     finishAgentUnarchive({ serverId, agentId }, token);
@@ -39,9 +43,12 @@ export function useUnarchiveAgent({ serverId, agentId }: UnarchiveAgentTarget) {
   const isConnected = useHostRuntimeIsConnected(serverId);
   const isUnarchiving = useIsAgentUnarchiving({ serverId, agentId });
 
-  const unarchive = useCallback(async (): Promise<void> => {
-    await runAgentUnarchive({ serverId, agentId, client, isConnected });
-  }, [agentId, client, isConnected, serverId]);
+  const unarchive = useCallback(
+    async (options?: { onHistoryDiverged?: () => void }): Promise<void> => {
+      await runAgentUnarchive({ serverId, agentId, client, isConnected, ...options });
+    },
+    [agentId, client, isConnected, serverId],
+  );
 
   return {
     unarchive,
