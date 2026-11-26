@@ -1,5 +1,10 @@
 import { continuesTimelineTurn, isTimelineTurnTrigger } from "@getpaseo/protocol/timeline-turn";
-import type { AgentMetric, AgentTimelineItem, ToolCallDetail } from "./agent-sdk-types.js";
+import type {
+  AgentMetric,
+  AgentProvider,
+  AgentTimelineItem,
+  ToolCallDetail,
+} from "./agent-sdk-types.js";
 import { timelineItemIdentity } from "@getpaseo/protocol/timeline-identity";
 
 import type { AgentTimelineRow } from "./agent-timeline-store-types.js";
@@ -20,6 +25,7 @@ export type TimelineLimitDirection = "tail" | "before" | "after";
 
 export interface TimelineProjectionEntry {
   item: AgentTimelineItem;
+  provider?: AgentProvider;
   turnId?: string;
   providerMessageId?: string;
   turnMetrics?: AgentMetric[];
@@ -135,6 +141,7 @@ function makeCanonicalEntries(rows: readonly AgentTimelineRow[]): WorkingEntry[]
     return {
       item: row.item,
       timestamp: row.timestamp,
+      ...(row.provider ? { provider: row.provider } : {}),
       ...(row.turnId ? { turnId: row.turnId } : {}),
       ...(row.providerMessageId ? { providerMessageId: row.providerMessageId } : {}),
       ...(row.turnMetrics ? { turnMetrics: row.turnMetrics } : {}),
@@ -355,12 +362,76 @@ function mergeAssistantChunks(entries: readonly WorkingEntry[]): WorkingEntry[] 
 /** A retained item. `seq` is its latest source event, not its display anchor. */
 export type ProjectedTimelineRow = AgentTimelineRow & TimelineProjectionEntry;
 
-interface ProjectedTimelinePageOptions {
+export interface ProjectedTimelinePageOptions {
   wholeTurns?: boolean;
   bounds: { minSeq: number; maxSeq: number };
   direction: TimelineLimitDirection;
   cursorSeq?: number;
   limit?: number;
+}
+
+/**
+ * How a new source row lands in a projection:
+ * - `identity`: it updates `identityRow`, the active row with the same item identity;
+ * - `adjacent`: it continues `tail[tailIndex]`: streamed text continuing the last row, or an
+ *   assistant chunk continuing its message across user rows recorded mid-stream (a steer);
+ * - `new`: it becomes a new last row.
+ * The result is the whole projected row. For `adjacent`, a merged text is the continued row's text
+ * followed by the new chunk, so a row passed with empty text yields the chunk alone.
+ */
+export type TimelineRowFold =
+  | { kind: "identity"; row: ProjectedTimelineRow }
+  | { kind: "adjacent"; row: ProjectedTimelineRow; tailIndex: number }
+  | { kind: "new"; row: ProjectedTimelineRow };
+
+export function foldTimelineRow(input: {
+  row: AgentTimelineRow;
+  /** The row the projection holds for `timelineItemIdentity(row.item)`, if any. */
+  identityRow: ProjectedTimelineRow | undefined;
+  /** The last active rows, from the last row that is not a user message through the end. */
+  tail: readonly ProjectedTimelineRow[];
+}): TimelineRowFold {
+  const entry = makeCanonicalEntries([input.row])[0];
+  const merged = input.identityRow ? mergeIdentityEntries(input.identityRow, entry) : null;
+  if (merged) return { kind: "identity", row: { ...merged, seq: merged.seqEnd } };
+  const continued = assistantContinuationIndex(input.tail, entry);
+  if (continued !== null) {
+    const row = mergeAssistantEntries(input.tail[continued], entry);
+    return { kind: "adjacent", row: { ...row, seq: row.seqEnd }, tailIndex: continued };
+  }
+  const previous = input.tail.at(-1);
+  const adjacent = previous ? mergeReasoningChunks([previous, entry]) : [entry];
+  if (previous && adjacent.length === 1) {
+    return {
+      kind: "adjacent",
+      row: { ...adjacent[0], seq: adjacent[0].seqEnd },
+      tailIndex: input.tail.length - 1,
+    };
+  }
+  return { kind: "new", row: { ...entry, seq: entry.seqEnd } };
+}
+
+/**
+ * Merges neighbouring retirements that no active row separates. Merging keeps the meaning (drop
+ * rows anchored in `[retireFromSeq, seq)`) and bounds the count by the active rows in the span.
+ */
+export function coalesceTimelineRetirements(
+  retirements: readonly TimelineRetirement[],
+  hasActiveAnchorIn: (startSeq: number, endSeq: number) => boolean,
+): TimelineRetirement[] {
+  const coalesced: TimelineRetirement[] = [];
+  for (const retirement of retirements) {
+    const previous = coalesced.at(-1);
+    if (previous && !hasActiveAnchorIn(previous.seq, retirement.retireFromSeq)) {
+      coalesced[coalesced.length - 1] = {
+        seq: retirement.seq,
+        retireFromSeq: Math.min(previous.retireFromSeq, retirement.retireFromSeq),
+      };
+      continue;
+    }
+    coalesced.push({ ...retirement });
+  }
+  return coalesced;
 }
 
 /** Owns projected state; source events are consumed, never retained. */
@@ -398,33 +469,28 @@ export class TimelineProjection {
   }
 
   private appendProjected(row: AgentTimelineRow): number {
-    const entry = makeCanonicalEntries([row])[0];
     const identity = timelineItemIdentity(row.item);
     const index = identity === null ? undefined : this.identities.get(identity);
-    const existing = index === undefined ? undefined : this.rows[index];
-    const merged = existing ? mergeIdentityEntries(existing, entry) : null;
-    if (merged && index !== undefined) {
-      this.rows[index] = { ...merged, seq: merged.seqEnd };
+    const tail = this.foldTail(row.item.type);
+    const fold = foldTimelineRow({
+      row,
+      identityRow: index === undefined ? undefined : this.rows[index],
+      tail,
+    });
+    if (fold.kind === "identity" && index !== undefined) {
+      this.rows[index] = fold.row;
       this.extendSpan(index);
       return index;
     }
-    const continued = assistantContinuationIndex(this.rows, entry);
-    if (continued !== null) {
-      const mergedText = mergeAssistantEntries(this.rows[continued], entry);
-      this.rows[continued] = { ...mergedText, seq: mergedText.seqEnd };
-      this.extendSpan(continued);
-      return continued;
+    if (fold.kind === "adjacent") {
+      const at = this.rows.length - tail.length + fold.tailIndex;
+      this.rows[at] = fold.row;
+      this.extendSpan(at);
+      return at;
     }
-    const previous = this.rows.at(-1);
-    const adjacent = previous ? mergeReasoningChunks([previous, entry]) : [entry];
-    if (previous && adjacent.length === 1) {
-      const mergedText = adjacent[0];
-      this.rows[this.rows.length - 1] = { ...mergedText, seq: mergedText.seqEnd };
-      this.extendSpan(this.rows.length - 1);
-      return this.rows.length - 1;
-    }
+    const entry = fold.row;
     if (identity !== null) this.identities.set(identity, this.rows.length);
-    this.rows.push({ ...entry, seq: entry.seqEnd });
+    this.rows.push(entry);
     const last = this.spans.at(-1);
     if (last && last.endSeq >= entry.seqStart) {
       last.endSeq = Math.max(last.endSeq, entry.seqEnd);
@@ -443,6 +509,14 @@ export class TimelineProjection {
       else high = middle;
     }
     return low;
+  }
+
+  private foldTail(type: AgentTimelineItem["type"]): ProjectedTimelineRow[] {
+    // Only streamed text continues an earlier row.
+    if (type !== "assistant_message" && type !== "reasoning") return [];
+    let start = this.rows.length - 1;
+    while (start > 0 && this.rows[start].item.type === "user_message") start -= 1;
+    return this.rows.slice(Math.max(start, 0));
   }
 
   private extendSpan(rowIndex: number): void {
@@ -544,19 +618,9 @@ export class TimelineProjection {
   }
 
   private coalesceRetirements(retirements: readonly TimelineRetirement[]): TimelineRetirement[] {
-    const coalesced: TimelineRetirement[] = [];
-    for (const retirement of retirements) {
-      const previous = coalesced.at(-1);
-      if (previous && !this.hasActiveAnchorIn(previous.seq, retirement.retireFromSeq)) {
-        coalesced[coalesced.length - 1] = {
-          seq: retirement.seq,
-          retireFromSeq: Math.min(previous.retireFromSeq, retirement.retireFromSeq),
-        };
-        continue;
-      }
-      coalesced.push({ ...retirement });
-    }
-    return coalesced;
+    return coalesceTimelineRetirements(retirements, (startSeq, endSeq) =>
+      this.hasActiveAnchorIn(startSeq, endSeq),
+    );
   }
 
   private hasActiveAnchorIn(startSeq: number, endSeq: number): boolean {
@@ -721,7 +785,7 @@ export class TimelineProjection {
       const start = input.wholeTurns ? this.wholeTurnWindowStart(requestedStart) : requestedStart;
       // Choose the window before extending the right edge, so a prompt jump
       // cannot lose its target when the next turn is arbitrarily large.
-      if (input.wholeTurns) {
+      if (input.wholeTurns && low > 0) {
         while (low < this.rows.length && continuesProjectedTurn(this.rows[low - 1], this.rows[low]))
           low++;
       }
@@ -926,7 +990,7 @@ interface ProjectedEntryCandidate {
   firstSourceSeq: number;
 }
 
-function selectProjectedEntriesAfter(input: {
+export function selectProjectedEntriesAfter(input: {
   entries: readonly TimelineProjectionEntry[];
   /** Seqs covered without an active row; they advance the cursor but add no entry. */
   covered?: readonly TimelineSeqRange[];
@@ -968,7 +1032,7 @@ function selectProjectedEntriesAfter(input: {
   };
 }
 
-function continuesProjectedTurn(
+export function continuesProjectedTurn(
   previous: TimelineProjectionEntry,
   next: TimelineProjectionEntry,
 ): boolean {
