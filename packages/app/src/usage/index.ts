@@ -1,6 +1,6 @@
 export { AgentUsage } from "./agent-usage";
 export { HostUsageSection } from "./host-usage-section";
-export { PluginUsagePanel } from "./plugin-usage-panel";
+export { PluginUsageSurface, useHasUsagePlugin } from "./plugin-usage-surface";
 export { useHostReportsUsage } from "./queries";
 export {
   UsageSidebarItem,
