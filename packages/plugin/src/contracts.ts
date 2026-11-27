@@ -136,6 +136,15 @@ export interface PluginThemeContribution<Text extends PluginText = string> {
   colors: PluginThemeColors;
 }
 
+/** One theme tile that follows the OS: `light` while the system is light, `dark` while it is dark. */
+export interface PluginSystemThemeContribution<Text extends PluginText = string> {
+  id: string;
+  name: Text;
+  appearance: "system";
+  light: PluginThemeColors;
+  dark: PluginThemeColors;
+}
+
 export interface PluginAttachmentSourceContribution<Text extends PluginText = string> {
   id: string;
   title: Text;

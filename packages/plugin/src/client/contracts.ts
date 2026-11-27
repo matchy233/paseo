@@ -30,6 +30,7 @@ import type {
   PluginWorkspaceSnapshot,
   PluginAgentSnapshot,
   PluginThemeContribution,
+  PluginSystemThemeContribution,
   PluginAttachmentSourceContribution,
   PluginTimelineTransformResult,
   PluginCleanup,
@@ -396,7 +397,9 @@ export interface PluginClientContext extends PluginCommandCapabilities, PluginCl
   addAttachmentSource(contribution: PluginAttachmentSourceContribution<PluginText>): PluginCleanup;
   addComposerItem(contribution: PluginComposerItemContribution): PluginCleanup;
   addNewWorkspaceItem(contribution: PluginNewWorkspaceItemContribution): PluginCleanup;
-  addTheme(contribution: PluginThemeContribution<PluginText>): PluginCleanup;
+  addTheme(
+    contribution: PluginThemeContribution<PluginText> | PluginSystemThemeContribution<PluginText>,
+  ): PluginCleanup;
   addFilePanel(contribution: PluginFilePanelContribution<PluginText>): PluginCleanup;
   addChatFooterItem(contribution: PluginChatFooterItemContribution): PluginCleanup;
   addTimelineTransformer<ItemType extends AgentTimelineItem["type"]>(

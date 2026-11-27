@@ -10,21 +10,29 @@ import { useInstalledPlugins } from "../registry";
 import type {
   InstalledPlugin,
   PluginThemeContribution as PluginTextThemeContribution,
+  PluginSystemThemeContribution as PluginTextSystemThemeContribution,
 } from "../types";
 import { buildPluginTheme, type PluginThemeSnapshot } from "./palette";
+
+export interface SystemThemePair {
+  light: Theme;
+  dark: Theme;
+}
+
+type StoredThemeContribution = PluginThemeSnapshot["contribution"];
 
 export interface PluginThemeOption {
   id: string;
   serverId: string;
   name: string;
   swatch: string;
-  contribution: PluginThemeContribution;
-  theme: Theme;
+  contribution: StoredThemeContribution;
+  theme: Theme | SystemThemePair;
 }
 
 interface PluginThemeTarget {
   serverId: string;
-  contribution: PluginTextThemeContribution;
+  contribution: PluginTextThemeContribution | PluginTextSystemThemeContribution;
   plugin: InstalledPlugin;
 }
 
@@ -77,10 +85,46 @@ export function pluginThemeOption(source: PluginThemeSnapshot): PluginThemeOptio
     id,
     serverId,
     name: contribution.name,
-    swatch: contribution.colors.background,
+    swatch: swatchOf(contribution),
     contribution,
-    theme: buildPluginTheme(contribution),
+    theme: buildOptionTheme(contribution),
   };
+}
+
+function buildOptionTheme(contribution: StoredThemeContribution): Theme | SystemThemePair {
+  if (contribution.appearance !== "system") return buildPluginTheme(contribution);
+  return {
+    light: buildPluginTheme({
+      id: contribution.id,
+      name: contribution.name,
+      appearance: "light",
+      colors: contribution.light,
+    }),
+    dark: buildPluginTheme({
+      id: contribution.id,
+      name: contribution.name,
+      appearance: "dark",
+      colors: contribution.dark,
+    }),
+  };
+}
+
+function swatchOf(contribution: StoredThemeContribution): string {
+  return contribution.appearance === "system"
+    ? contribution.light.background
+    : contribution.colors.background;
+}
+
+export function isSystemThemePair(theme: Theme | SystemThemePair): theme is SystemThemePair {
+  return "light" in theme && "dark" in theme;
+}
+
+/** The theme to paint now: a system pair picks the OS scheme, a fixed theme ignores it. */
+export function resolvePluginTheme(
+  option: Pick<PluginThemeOption, "theme">,
+  scheme: "light" | "dark",
+): Theme {
+  return isSystemThemePair(option.theme) ? option.theme[scheme] : option.theme;
 }
 
 interface ContributedThemeSelection {
@@ -126,15 +170,27 @@ export function snapshotPluginTheme(option: PluginThemeOption): PluginThemeSnaps
   return { id: option.id, serverId: option.serverId, contribution: option.contribution };
 }
 
-function samePalette(left: PluginThemeContribution, right: PluginThemeContribution): boolean {
+function samePalette(left: StoredThemeContribution, right: StoredThemeContribution): boolean {
   if (left.id !== right.id || left.name !== right.name || left.appearance !== right.appearance) {
     return false;
   }
-  const keys = new Set([...Object.keys(left.colors), ...Object.keys(right.colors)]);
+  if (left.appearance === "system" && right.appearance === "system") {
+    return sameColors(left.light, right.light) && sameColors(left.dark, right.dark);
+  }
+  return (
+    left.appearance !== "system" &&
+    right.appearance !== "system" &&
+    sameColors(left.colors, right.colors)
+  );
+}
+
+function sameColors(
+  left: PluginThemeContribution["colors"],
+  right: PluginThemeContribution["colors"],
+): boolean {
+  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
   return [...keys].every(
-    (key) =>
-      left.colors[key as keyof typeof left.colors] ===
-      right.colors[key as keyof typeof right.colors],
+    (key) => left[key as keyof typeof left] === right[key as keyof typeof right],
   );
 }
 
