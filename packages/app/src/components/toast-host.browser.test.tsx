@@ -337,6 +337,33 @@ describe("ToastViewport", () => {
     }
     expect(document.querySelector('[data-testid="app-shell-toast"]')).toBeNull();
   });
+
+  it("closes a dismissible toast from its close button and reports the dismissal", async () => {
+    const { api: toast } = mountToastHost();
+    const onDismiss = vi.fn();
+    act(() => {
+      toast.show("Workspace archived", { dismissible: true, durationMs: null, onDismiss });
+    });
+
+    const close = document.querySelector<HTMLElement>('[data-testid="app-toast-close"]');
+    expect(close).not.toBeNull();
+    act(() => {
+      close?.click();
+    });
+
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    // The fade-out keeps the toast on screen briefly.
+    await vi.waitFor(() => expect(shownMessage()).toBeNull());
+  });
+
+  it("shows no close button unless the toast is dismissible", () => {
+    const { api: toast } = mountToastHost();
+    act(() => {
+      toast.show("Copied");
+    });
+
+    expect(document.querySelector('[data-testid="app-toast-close"]')).toBeNull();
+  });
 });
 
 function readOpacity(element: HTMLElement): number {
