@@ -41,6 +41,7 @@ import type {
   MutableDaemonConfigPatch,
   ProviderDiagnosticResponseMessage,
   ProviderUsageListResponseMessage,
+  UsageReportEntry,
   ProjectPlacementPayload,
   WorkspaceProjectDescriptorPayload,
   RefreshProvidersSnapshotResponseMessage,
@@ -596,6 +597,32 @@ export interface PaseoProviderUsageOptions {
   requestId?: string;
 }
 
+export type PaseoUsageReport = UsageReportEntry;
+export interface PaseoUsageListOptions {
+  /** Only the account this agent runs under. Cannot be combined with `reportIds`. */
+  agentId?: string;
+  requestId?: string;
+  /** Ask the providers again instead of answering from the host's five-minute cache. */
+  forceRefresh?: boolean;
+  reportIds?: string[];
+}
+export interface PaseoUsageListResult {
+  requestId: string;
+  reports: PaseoUsageReport[];
+}
+
+export interface PaseoUsageActions {
+  /**
+   * Lists usage reports the way Paseo's own app reads them: from the host's cache, with each
+   * report handed to `onReport` as it arrives so slow providers do not hold up the rest. The
+   * returned promise resolves with every report once the host has sent them all.
+   */
+  listReports(
+    options?: PaseoUsageListOptions,
+    onReport?: (report: PaseoUsageReport) => void,
+  ): Promise<PaseoUsageListResult>;
+}
+
 export interface PaseoProviderListOptions {
   cwd?: string;
   requestId?: string;
@@ -675,6 +702,7 @@ export interface PaseoApi {
   readonly projects: PaseoProjectActions;
   readonly agents: PaseoAgentActions;
   readonly providers: PaseoProviderActions;
+  readonly usage: PaseoUsageActions;
   readonly config: PaseoConfigActions;
 }
 
@@ -977,6 +1005,12 @@ export function createPaseoApi(
         return subscribeEvent("providers_snapshot_update", (message) => {
           if (message.type === "providers_snapshot_update") handler(message.payload);
         });
+      },
+    },
+    usage: {
+      listReports: (options, onReport) => {
+        daemonClient.ensureConnected();
+        return daemonClient.listUsageReports(options, onReport);
       },
     },
     config: {
