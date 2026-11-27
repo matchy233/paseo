@@ -33,13 +33,14 @@ import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { SPACING, type Theme } from "@/styles/theme";
-import { CONTROL_HEIGHTS, mapLayout } from "@/components/ui/control-geometry";
 import { useTranslation } from "react-i18next";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { isWeb } from "@/constants/platform";
 import AlertTriangle from "lucide-react-native/icons/triangle-alert";
 import CheckCircle2 from "lucide-react-native/icons/circle-check";
 import Info from "lucide-react-native/icons/info";
+import X from "lucide-react-native/icons/x";
+import { Button } from "@/components/ui/button";
 import { getOverlayRoot, OVERLAY_Z } from "@/lib/overlay-root";
 import {
   HEADER_INNER_HEIGHT,
@@ -48,10 +49,7 @@ import {
 } from "@/constants/layout";
 
 export type ToastVariant = "default" | "info" | "success" | "warning" | "error";
-/**
- * `action` tightens vertical and trailing insets around `size="sm"` pill controls and uses a
- * concentric corner radius (`controlHeight / 2 + inset`) so buttons nest evenly in the shell.
- */
+/** `action` tightens vertical and trailing insets around `size="sm"` controls. */
 export type ToastLayout = "default" | "action";
 
 export interface ToastShowOptions {
@@ -59,6 +57,8 @@ export interface ToastShowOptions {
   variant?: ToastVariant;
   layout?: ToastLayout;
   durationMs?: number | null;
+  /** Adds a close button that dismisses the toast. */
+  dismissible?: boolean;
   nativeAndroid?: boolean;
   testID?: string;
   /** Runs once when this toast leaves the screen: timed out, dismissed, or replaced. */
@@ -73,6 +73,7 @@ export interface ToastState {
   variant: ToastVariant;
   layout?: ToastLayout;
   durationMs: number | null;
+  dismissible?: boolean;
   testID?: string;
   onDismiss?: () => void;
 }
@@ -100,11 +101,6 @@ const TOAST_MAX_WIDTH = 480;
 /** How long a toast takes to fade in or out. */
 export const TOAST_FADE_MS = 140;
 const SIDEBAR_TOAST_INSET = SPACING[2];
-const ACTION_TOAST_INSET = SPACING[1.5];
-const ACTION_TOAST_RADIUS = mapLayout(
-  CONTROL_HEIGHTS.sm,
-  (height) => height / 2 + ACTION_TOAST_INSET,
-);
 const TOAST_FADE_CONFIG = {
   duration: TOAST_FADE_MS,
   reduceMotion: ReduceMotion.System,
@@ -172,6 +168,7 @@ export function useToastHost(): {
         variant,
         layout: options?.layout,
         durationMs,
+        dismissible: options?.dismissible,
         testID: options?.testID,
         onDismiss: options?.onDismiss,
       });
@@ -206,7 +203,7 @@ export function ToastViewport({
   toast: ToastState | null;
   /** Sidebar placement: persistent bar (such as select mode) that stays visible below transient toasts. */
   persistentToast?: ToastState | null;
-  /** Called with the ID of the toast that timed out. */
+  /** Called with the ID of the toast that timed out or was closed. */
   onDismiss: (id: number) => void;
   placement?: ToastViewportPlacement;
   /** Sidebar placement: reports the distance from the region's bottom edge to the toast's top. */
@@ -305,12 +302,14 @@ export function ToastViewport({
           style={animatedStyles.sidebarWidthBoundary}
           onPointerEnter={pauseDismiss}
           onPointerLeave={resumeDismiss}
+          onClose={onDismiss}
         />
         <FadingToastSlot
           toast={persistentToast}
           style={animatedStyles.sidebarWidthBoundary}
           onPointerEnter={noopDismiss}
           onPointerLeave={noopDismiss}
+          onClose={noopDismiss}
         />
       </View>
     );
@@ -323,6 +322,7 @@ export function ToastViewport({
       boundaryStyle={styles.widthBoundary}
       onPointerEnter={pauseDismiss}
       onPointerLeave={resumeDismiss}
+      onClose={onDismiss}
     />
   );
 
@@ -347,6 +347,7 @@ function FadingToastSlot({
   boundaryStyle,
   onPointerEnter,
   onPointerLeave,
+  onClose,
 }: {
   toast: ToastState | null;
   /** Plain RN / `NativeStyleSheet` style for the animated wrapper (never Unistyles). */
@@ -354,6 +355,7 @@ function FadingToastSlot({
   boundaryStyle?: StyleProp<ViewStyle>;
   onPointerEnter: () => void;
   onPointerLeave: () => void;
+  onClose: (id: number) => void;
 }) {
   const [renderedToast, setRenderedToast] = useState<ToastState | null>(toast);
   if (toast !== null && renderedToast !== toast) {
@@ -374,6 +376,7 @@ function FadingToastSlot({
       boundaryStyle={boundaryStyle}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
+      onClose={onClose}
       onExited={clearRendered}
     />
   );
@@ -391,6 +394,7 @@ function FadingToastSurface({
   boundaryStyle,
   onPointerEnter,
   onPointerLeave,
+  onClose,
   onExited,
 }: {
   toast: ToastState;
@@ -399,6 +403,7 @@ function FadingToastSurface({
   boundaryStyle?: StyleProp<ViewStyle>;
   onPointerEnter: () => void;
   onPointerLeave: () => void;
+  onClose: (id: number) => void;
   onExited: () => void;
 }) {
   const opacity = useSharedValue(0);
@@ -447,6 +452,7 @@ function FadingToastSurface({
         toast={toast}
         onPointerEnter={isExiting ? noopDismiss : onPointerEnter}
         onPointerLeave={isExiting ? noopDismiss : onPointerLeave}
+        onClose={isExiting ? noopDismiss : onClose}
       />
     </View>
   );
@@ -474,11 +480,16 @@ function ToastCard({
   toast,
   onPointerEnter,
   onPointerLeave,
+  onClose,
 }: {
   toast: ToastState;
   onPointerEnter: () => void;
   onPointerLeave: () => void;
+  onClose: (id: number) => void;
 }) {
+  const { t } = useTranslation();
+  const toastId = toast.id;
+  const handleClose = useCallback(() => onClose(toastId), [onClose, toastId]);
   let defaultIcon: ReactNode = null;
   if (toast.variant === "info") {
     defaultIcon = <ThemedInfo size={18} uniProps={infoIcon} />;
@@ -513,6 +524,17 @@ function ToastCard({
           {toast.content}
         </View>
       )}
+      {toast.dismissible ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          leftIcon={X}
+          onPress={handleClose}
+          accessibilityLabel={t("common.actions.dismiss")}
+          testID="app-toast-close"
+          style={styles.closeButton}
+        />
+      ) : null}
     </View>
   );
 }
@@ -562,7 +584,7 @@ const styles = StyleSheet.create((theme) => ({
     ...theme.shadow.md,
   },
   toastAction: {
-    borderRadius: ACTION_TOAST_RADIUS,
+    borderRadius: theme.borderRadius.xl,
     paddingVertical: theme.spacing[1.5],
     paddingLeft: theme.spacing[3.5],
     paddingRight: theme.spacing[1.5],
@@ -575,6 +597,9 @@ const styles = StyleSheet.create((theme) => ({
   },
   toastError: {
     borderColor: theme.colors.destructive,
+  },
+  closeButton: {
+    alignSelf: "flex-start",
   },
   iconSlot: {
     alignItems: "center",
