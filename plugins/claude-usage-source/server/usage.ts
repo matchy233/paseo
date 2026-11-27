@@ -3,7 +3,7 @@ import type { UsageInput } from "../shared/input.js";
 import { execFile } from "node:child_process";
 import { existsSync, promises as fs } from "node:fs";
 import { homedir, userInfo } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
 import {
@@ -348,11 +348,14 @@ interface ClaudeCredentialLookup extends StoreLookup {
   claudeHome?: string;
 }
 
-function claudeCredentialPath(lookup: ClaudeCredentialLookup): string {
+function claudeConfigDirectory(lookup: ClaudeCredentialLookup): string {
   const home = lookup.home ?? homedir();
   const env = lookup.env ?? process.env;
-  const claudeHome = lookup.claudeHome ?? env.CLAUDE_CONFIG_DIR ?? join(home, ".claude");
-  return join(claudeHome, ".credentials.json");
+  return lookup.claudeHome ?? env.CLAUDE_CONFIG_DIR ?? join(home, ".claude");
+}
+
+function claudeFileRoute(directory: string): UsageInput {
+  return { route: { store: "claude", path: join(directory, ".credentials.json") } };
 }
 
 async function keychainCredentialRecord(
@@ -410,7 +413,13 @@ export async function discover(
       accounts.push(fallback);
     }
   }
-  return accounts;
+  const claudeKeys = new Set<string>();
+  return accounts.filter((account) => {
+    if (account.provider !== "claude") return true;
+    if (claudeKeys.has(account.key)) return false;
+    claudeKeys.add(account.key);
+    return true;
+  });
 }
 
 function claudeKeychainRoute(lookup: ClaudeCredentialLookup) {
@@ -432,12 +441,39 @@ async function claudeRoute(lookup: ClaudeCredentialLookup): Promise<UsageInput> 
   const route = claudeKeychainRoute(lookup);
   return (await keychainCredentialRecord(lookup, route))
     ? { route }
-    : { route: { store: "claude", path: claudeCredentialPath(lookup) } };
+    : claudeFileRoute(claudeConfigDirectory(lookup));
+}
+
+async function claudeDirectoryIdentity(directory: string): Promise<string> {
+  const absolute = resolve(directory);
+  return fs.realpath(absolute).catch(() => absolute);
+}
+
+async function globalClaudeRoutes(lookup: ClaudeCredentialLookup): Promise<UsageInput[]> {
+  const home = lookup.home ?? homedir();
+  const primary = claudeConfigDirectory(lookup);
+  const names = await fs.readdir(home).catch(() => []);
+  const directories = [
+    join(home, ".claude"),
+    ...names
+      .filter((name) => name.startsWith(".claude.") && name.length > ".claude.".length)
+      .sort()
+      .map((name) => join(home, name)),
+  ];
+  const routes = [await claudeRoute(lookup)];
+  const seen = new Set([await claudeDirectoryIdentity(primary)]);
+  for (const directory of directories) {
+    const identity = await claudeDirectoryIdentity(directory);
+    if (seen.has(identity)) continue;
+    seen.add(identity);
+    routes.push(claudeFileRoute(directory));
+  }
+  return routes;
 }
 
 async function globalRoutes(lookup: ClaudeCredentialLookup): Promise<UsageInput[]> {
   return [
-    await claudeRoute(lookup),
+    ...(await globalClaudeRoutes(lookup)),
     { route: { store: "pi", path: piAuthPath(lookup) } },
     ...discoverOmp(lookup).map((route) => ({ route })),
   ];
