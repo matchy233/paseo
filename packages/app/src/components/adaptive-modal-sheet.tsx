@@ -34,6 +34,7 @@ import { BottomSafeAreaInset } from "@/components/ui/bottom-safe-area-inset";
 import { EditingTextInput, type EditingTextInputHandle } from "@/components/ui/text-input";
 import { useDismissibleOverlay } from "@/components/ui/overlay-dismissal";
 import { DismissBackdrop } from "@/components/ui/dismiss-backdrop";
+import { dialogBackdropStyle } from "@/components/ui/modal-backdrop";
 import {
   IconButtonChromeProvider,
   iconButtonChromeGlyphSize,
@@ -102,7 +103,7 @@ const styles = StyleSheet.create((theme) => ({
   },
   desktopOverlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(0,0,0,0.55)",
+    ...dialogBackdropStyle(theme.colors.background, theme.colorScheme, isWeb),
     justifyContent: "center",
     alignItems: "center",
     padding: theme.spacing[6],
