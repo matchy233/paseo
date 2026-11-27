@@ -26,14 +26,13 @@ import { SkeletonPulse, useSkeletonPulse } from "@/components/ui/skeleton";
 import { density } from "@/styles/density";
 import type { Theme } from "@/styles/theme";
 import { useRetainedPanelActive } from "@/components/retained-panel";
-import { usePluginInstallations } from "@/plugins/registry";
 import { useAppVisible } from "@/hooks/use-app-visible";
 import { useAppSettings } from "@/hooks/use-settings";
 import { builtinSidebarNavIcon, builtinSidebarNavLabelKey } from "@/sidebar-nav";
 import { useUsageDisplay } from "./display";
 import { useActiveServerId, useSidebarUsageHost } from "./hosts";
 import { PluginUsageModal } from "./plugin-usage-modal";
-import { resolveUsagePluginTarget, USAGE_PLUGIN_ID } from "./plugin-target";
+import { useUsagePluginServerId } from "./plugin-usage-surface";
 import { useUsageHostReports } from "./queries";
 import { UsageSourceIcon } from "./source-icon";
 import { UsageMeter } from "./meter";
@@ -125,10 +124,7 @@ type UsageDialog = { kind: "plugin"; serverId: string } | { kind: "builtin" };
 export function UsageSidebarRoot({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<UsageDialog | null>(null);
-  const installations = usePluginInstallations(USAGE_PLUGIN_ID);
-  const activeServerId = useActiveServerId();
-  const target = resolveUsagePluginTarget(installations, activeServerId);
-  const targetServerId = target?.serverId ?? null;
+  const targetServerId = useUsagePluginServerId(useActiveServerId());
   const openUsage = useCallback(() => {
     setDialog(
       targetServerId === null ? { kind: "builtin" } : { kind: "plugin", serverId: targetServerId },
