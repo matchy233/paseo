@@ -8,6 +8,7 @@ export type {
   WorkspaceIndicator,
   PluginThemeColors,
   PluginThemeContribution,
+  PluginSystemThemeContribution,
   PluginAttachmentSourceContribution,
   PluginTimelineData,
   PluginTimelineItem,
