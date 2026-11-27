@@ -65,6 +65,7 @@ import {
   type SidebarWorkspaceTrailing,
 } from "@/components/sidebar/workspace-trailing";
 import { useSidebarCollapsedSectionsStore } from "@/stores/sidebar-collapsed-sections-store";
+import { AnimatedCollapse } from "@/components/sidebar/animated-collapse";
 import {
   SidebarWorkspaceContextMenu,
   SidebarWorkspaceMenu,
@@ -483,9 +484,9 @@ function StatusGroupRows({
   }
 
   return (
-    <View style={collapsed ? undefined : styles.statusGroupBlockExpanded}>
+    <View>
       <StatusGroupHeader group={group} collapsed={collapsed} />
-      {!collapsed ? (
+      <AnimatedCollapse open={!collapsed} contentStyle={styles.statusGroupBlockExpanded}>
         <View
           style={styles.statusWorkspaceListContainer}
           testID={`sidebar-status-group-rows-${group.key}`}
@@ -501,7 +502,7 @@ function StatusGroupRows({
             />
           ) : null}
         </View>
-      ) : null}
+      </AnimatedCollapse>
     </View>
   );
 }
