@@ -109,6 +109,7 @@ import { useLongPressDragInteraction } from "@/components/sidebar/use-long-press
 import { SidebarSectionHeader } from "@/components/sidebar/sidebar-section-header";
 import { SidebarGroupToggleRow } from "@/components/sidebar/sidebar-group-toggle-row";
 import {
+  findOpenWorkspace,
   createWorkspaceVisibilityPolicy,
   selectSidebarGroupVisibility,
 } from "@/components/sidebar/sidebar-group-visibility";
@@ -1663,6 +1664,11 @@ function ProjectBlock({
     enabled: collapsed,
   });
 
+  // Closing a project must not hide the session being read: its open workspace keeps its row.
+  const openWorkspaceKey = selectionEnabled
+    ? (findOpenWorkspace(project.workspaces, activeWorkspaceSelection)?.workspaceKey ?? null)
+    : null;
+
   const renderWorkspaceRow = useCallback(
     (
       item: SidebarWorkspacePlacement,
@@ -1673,27 +1679,33 @@ function ProjectBlock({
       },
     ) => {
       return (
-        <MemoWorkspaceRowItem
+        <AnimatedCollapse
           key={item.workspaceKey}
-          workspace={item}
-          workspaceEntry={workspaceEntriesByKey.get(item.workspaceKey) ?? null}
-          hostBadge={hostBadgeByServerId.get(item.serverId) ?? null}
-          shortcutNumber={shortcutIndexByWorkspaceKey.get(item.workspaceKey) ?? null}
-          showShortcutBadge={showShortcutBadges}
-          canCopyBranchName={project.projectKind === "git"}
-          canPin={supportsPinningByServerId.get(item.serverId) === true}
-          onToggleWorkspacePin={onToggleWorkspacePin}
-          isCreating={creatingWorkspaceIds.has(item.workspaceId)}
-          selectionEnabled={selectionEnabled}
-          activeWorkspaceSelection={activeWorkspaceSelection}
-          onWorkspacePress={onWorkspacePress}
-          drag={input?.drag}
-          isDragging={input?.isDragging}
-          dragHandleProps={input?.dragHandleProps}
-        />
+          open={!collapsed || item.workspaceKey === openWorkspaceKey}
+        >
+          <MemoWorkspaceRowItem
+            workspace={item}
+            workspaceEntry={workspaceEntriesByKey.get(item.workspaceKey) ?? null}
+            hostBadge={hostBadgeByServerId.get(item.serverId) ?? null}
+            shortcutNumber={shortcutIndexByWorkspaceKey.get(item.workspaceKey) ?? null}
+            showShortcutBadge={showShortcutBadges}
+            canCopyBranchName={project.projectKind === "git"}
+            canPin={supportsPinningByServerId.get(item.serverId) === true}
+            onToggleWorkspacePin={onToggleWorkspacePin}
+            isCreating={creatingWorkspaceIds.has(item.workspaceId)}
+            selectionEnabled={selectionEnabled}
+            activeWorkspaceSelection={activeWorkspaceSelection}
+            onWorkspacePress={onWorkspacePress}
+            drag={input?.drag}
+            isDragging={input?.isDragging}
+            dragHandleProps={input?.dragHandleProps}
+          />
+        </AnimatedCollapse>
       );
     },
     [
+      collapsed,
+      openWorkspaceKey,
       project.projectKind,
       onToggleWorkspacePin,
       supportsPinningByServerId,
@@ -1828,22 +1840,26 @@ function ProjectBlock({
           </View>
         )}
         {canToggleWorkspaces ? (
-          <SidebarGroupToggleRow
-            expanded={workspacesExpanded}
-            onPress={handleToggleWorkspacesExpanded}
-            testID={`sidebar-project-show-more-${project.viewKey}`}
-          />
+          <AnimatedCollapse open={!collapsed}>
+            <SidebarGroupToggleRow
+              expanded={workspacesExpanded}
+              onPress={handleToggleWorkspacesExpanded}
+              testID={`sidebar-project-show-more-${project.viewKey}`}
+            />
+          </AnimatedCollapse>
         ) : null}
       </>
     );
   } else if (rowModel.trailingAction.kind === "new_workspace") {
     projectChildren = (
-      <NewWorkspaceGhostRow
-        project={project}
-        displayName={displayName}
-        worktreeTarget={rowModel.trailingAction.target}
-        onWorkspacePress={onWorkspacePress}
-      />
+      <AnimatedCollapse open={!collapsed}>
+        <NewWorkspaceGhostRow
+          project={project}
+          displayName={displayName}
+          worktreeTarget={rowModel.trailingAction.target}
+          onWorkspacePress={onWorkspacePress}
+        />
+      </AnimatedCollapse>
     );
   }
 
@@ -1871,11 +1887,10 @@ function ProjectBlock({
         dragHandleProps={dragHandleProps}
       />
 
-      {projectChildren ? (
-        <AnimatedCollapse open={!collapsed} contentStyle={styles.projectBlockExpanded}>
-          {projectChildren}
-        </AnimatedCollapse>
-      ) : null}
+      {projectChildren}
+      <AnimatedCollapse open={!collapsed && projectChildren !== null}>
+        <View style={styles.projectBlockExpanded} />
+      </AnimatedCollapse>
     </View>
   );
 }
@@ -2291,7 +2306,12 @@ function ProjectModeList({
       );
       const selection = current.selectionEnabled ? current.activeWorkspaceSelection : null;
       for (const project of current.unpinnedProjects) {
-        if (current.collapsedProjectKeys.has(project.viewKey) || project.workspaces.length === 0) {
+        if (project.workspaces.length === 0) {
+          continue;
+        }
+        if (current.collapsedProjectKeys.has(project.viewKey)) {
+          const open = findOpenWorkspace(project.workspaces, selection);
+          if (open) keys.push(open.workspaceKey);
           continue;
         }
         const { leadingItem, visibleItems } = selectSidebarGroupVisibility({
