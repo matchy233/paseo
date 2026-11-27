@@ -114,6 +114,7 @@ import {
 } from "@/components/sidebar/sidebar-section-header";
 import { WorkspacesSectionHeader } from "@/components/sidebar/workspaces-section-header";
 import { SidebarGroupLink, SidebarShowMoreLink } from "@/components/sidebar/sidebar-group-link";
+import { AnimatedCollapse } from "@/components/sidebar/animated-collapse";
 import {
   createWorkspaceVisibilityPolicy,
   selectCollapsedRow,
@@ -1635,6 +1636,7 @@ function ProjectBlock({
 }) {
   const workspaceEntriesByKey = useSidebarProjectEntries(project.workspaces, entriesStore);
   const groupReveal = useSidebarGroupReveal();
+  const selection = selectionEnabled ? activeWorkspaceSelection : null;
   const visibilityPolicy = useMemo(
     () => createWorkspaceVisibilityPolicy<SidebarWorkspacePlacement>(workspaceEntriesByKey),
     [workspaceEntriesByKey],
@@ -1646,11 +1648,15 @@ function ProjectBlock({
     hiddenCount: hiddenWorkspaceCount,
   } = useLimitedSidebarGroup({
     items: project.workspaces,
-    selection: selectionEnabled ? activeWorkspaceSelection : null,
+    selection,
     expanded: workspacesExpanded,
-    collapsed,
+    collapsed: false,
     policy: visibilityPolicy,
   });
+  const closedWorkspace = collapsed ? selectCollapsedRow(project.workspaces, selection) : null;
+  const bodyWorkspaces = closedWorkspace
+    ? visibleWorkspaces.filter((item) => item.workspaceKey !== closedWorkspace.workspaceKey)
+    : visibleWorkspaces;
   const activeServerId = activeWorkspaceSelection?.serverId ?? null;
   const activeHostStatus = useHostRuntimeConnectionStatus(activeServerId ?? "");
   const preferredServerId = activeHostStatus === "online" ? activeServerId : null;
@@ -1755,67 +1761,55 @@ function ProjectBlock({
   }, [onToggleWorkspacesExpanded, project.viewKey]);
 
   let projectChildren = null;
-  if (collapsed) {
-    projectChildren = leadingWorkspace ? (
-      <View
-        testID={`sidebar-workspace-list-${project.viewKey}`}
-        style={styles.workspaceListContainer}
-      >
-        {renderWorkspaceRow(leadingWorkspace)}
-      </View>
-    ) : null;
-  } else {
-    if (project.workspaces.length > 0) {
-      const leadingWorkspaceRow = leadingWorkspace ? renderWorkspaceRow(leadingWorkspace) : null;
-      projectChildren = (
-        <>
-          {manualSort ? (
-            <>
-              {leadingWorkspaceRow}
-              <DraggableList
-                testID={`sidebar-workspace-list-${project.viewKey}`}
-                data={visibleWorkspaces}
-                keyExtractor={workspaceKeyExtractor}
-                renderItem={renderWorkspace}
-                onDragEnd={handleWorkspaceDragEnd}
-                extraData={activeWorkspaceSelectionKey(activeWorkspaceSelection)}
-                scrollEnabled={false}
-                useDragHandle
-                nestable={useNestable}
-                simultaneousGestureRef={parentGestureRef}
-                gestureHostPresented={dragGestureHostActive}
-                containerStyle={styles.workspaceListContainer}
-              />
-            </>
-          ) : (
-            <View
-              testID={`sidebar-workspace-list-${project.viewKey}`}
-              style={styles.workspaceListContainer}
-            >
-              {leadingWorkspaceRow}
-              {visibleWorkspaces.map((item) => renderWorkspaceRow(item))}
-            </View>
-          )}
-          {canToggleWorkspaces ? (
-            <SidebarShowMoreLink
-              expanded={workspacesExpanded}
-              hiddenCount={hiddenWorkspaceCount}
-              onPress={handleToggleWorkspacesExpanded}
-              testID={`sidebar-project-show-more-${project.viewKey}`}
+  if (project.workspaces.length > 0) {
+    const leadingWorkspaceRow =
+      leadingWorkspace && !closedWorkspace ? renderWorkspaceRow(leadingWorkspace) : null;
+    const bodyTestID = collapsed ? undefined : `sidebar-workspace-list-${project.viewKey}`;
+    projectChildren = (
+      <>
+        {manualSort ? (
+          <>
+            {leadingWorkspaceRow}
+            <DraggableList
+              testID={bodyTestID}
+              data={bodyWorkspaces}
+              keyExtractor={workspaceKeyExtractor}
+              renderItem={renderWorkspace}
+              onDragEnd={handleWorkspaceDragEnd}
+              extraData={activeWorkspaceSelectionKey(activeWorkspaceSelection)}
+              scrollEnabled={false}
+              useDragHandle
+              nestable={useNestable}
+              simultaneousGestureRef={parentGestureRef}
+              gestureHostPresented={dragGestureHostActive}
+              containerStyle={styles.workspaceListContainer}
             />
-          ) : null}
-        </>
-      );
-    } else if (rowModel.trailingAction.kind === "new_workspace") {
-      projectChildren = (
-        <NewWorkspaceGhostRow
-          project={project}
-          displayName={displayName}
-          worktreeTarget={rowModel.trailingAction.target}
-          onWorkspacePress={onWorkspacePress}
-        />
-      );
-    }
+          </>
+        ) : (
+          <View testID={bodyTestID} style={styles.workspaceListContainer}>
+            {leadingWorkspaceRow}
+            {bodyWorkspaces.map((item) => renderWorkspaceRow(item))}
+          </View>
+        )}
+        {canToggleWorkspaces ? (
+          <SidebarShowMoreLink
+            expanded={workspacesExpanded}
+            hiddenCount={hiddenWorkspaceCount}
+            onPress={handleToggleWorkspacesExpanded}
+            testID={`sidebar-project-show-more-${project.viewKey}`}
+          />
+        ) : null}
+      </>
+    );
+  } else if (rowModel.trailingAction.kind === "new_workspace") {
+    projectChildren = (
+      <NewWorkspaceGhostRow
+        project={project}
+        displayName={displayName}
+        worktreeTarget={rowModel.trailingAction.target}
+        onWorkspacePress={onWorkspacePress}
+      />
+    );
   }
 
   return (
@@ -1849,7 +1843,17 @@ function ProjectBlock({
         dragHandleProps={dragHandleProps}
       />
 
-      {projectChildren}
+      {closedWorkspace ? (
+        <View
+          testID={`sidebar-workspace-list-${project.viewKey}`}
+          style={styles.workspaceListContainer}
+        >
+          {renderWorkspaceRow(closedWorkspace)}
+        </View>
+      ) : null}
+      <AnimatedCollapse open={!collapsed && projectChildren !== null}>
+        {projectChildren}
+      </AnimatedCollapse>
     </View>
   );
 }
