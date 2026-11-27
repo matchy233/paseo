@@ -65,7 +65,7 @@ import { useProviderIcon } from "@/components/provider-icons";
 import { HostAgentToolsRow } from "./agent-tools-row";
 import { RestartRecoveryRow } from "./restart-recovery-card";
 import { IdleRuntimeCleanupRow } from "./idle-runtime-cleanup-card";
-import { restartDaemonFromSettings, updateDaemonFromSettings } from "./daemon-lifecycle";
+import { restartDaemonFromSettings, updateConnectedDaemon } from "./daemon-lifecycle";
 
 const ThemedRestart = withUnistyles(RotateCw);
 const ThemedUpdate = withUnistyles(ArrowUpToLine);
@@ -687,14 +687,7 @@ function UpdateDaemonCard({ host }: { host: HostProfile }) {
         });
         unsubscribeRef.current = unsubscribe;
 
-        void updateDaemonFromSettings(host.serverId, {
-          updateDaemon: () => daemonClient.updateDaemon(requestId),
-          getStatus: async () => ({
-            ...(await daemonClient.getDaemonStatus()),
-            serverId: daemonClient.getLastServerInfoMessage()?.serverId ?? "",
-            version: daemonClient.getLastServerInfoMessage()?.version ?? null,
-          }),
-        })
+        void updateConnectedDaemon(host.serverId, daemonClient, requestId)
           .then(({ workerVersion }) => {
             unsubscribeRef.current = null;
             unsubscribe();

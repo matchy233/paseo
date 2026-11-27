@@ -1396,6 +1396,14 @@ export const zhCN: TranslationResources = {
       closeSidebar: "关闭侧边栏",
       moreActions: "更多操作",
     },
+    hostUpdate: {
+      action: "更新所有主机",
+      confirmMessage:
+        "将以下主机更新到最新的 daemon 版本？每台主机都会重启 daemon，包括已经是最新版的主机。",
+      pending: "正在更新主机…",
+      updated: "已更新：{{hosts}}",
+      failed: "部分主机更新失败",
+    },
     footer: {
       usage: "使用情况",
     },

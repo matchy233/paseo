@@ -1430,6 +1430,14 @@ export const ptBR: TranslationResources = {
       closeSidebar: "Fechar barra lateral",
       moreActions: "Mais ações",
     },
+    hostUpdate: {
+      action: "Atualizar todos os hosts",
+      confirmMessage:
+        "Atualizar os hosts abaixo para a versão mais recente do daemon? O daemon será reiniciado em cada host, mesmo nos que já usam essa versão.",
+      pending: "Atualizando hosts…",
+      updated: "Atualizados: {{hosts}}",
+      failed: "Não foi possível atualizar alguns hosts",
+    },
     footer: {
       usage: "Uso",
     },
