@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import CircleGauge from "lucide-react-native/icons/circle-gauge";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
@@ -25,10 +26,14 @@ import { SkeletonPulse, useSkeletonPulse } from "@/components/ui/skeleton";
 import { density } from "@/styles/density";
 import type { Theme } from "@/styles/theme";
 import { useRetainedPanelActive } from "@/components/retained-panel";
+import { pluginScreensHostKey, rememberPluginContributionHost } from "@/plugins/contribution-host";
+import { usePluginInstallations } from "@/plugins/registry";
+import { buildPluginSurfaceRoute } from "@/plugins/routes";
 import { useAppVisible } from "@/hooks/use-app-visible";
 import { builtinSidebarNavLabelKey } from "@/sidebar-nav/model";
 import { useUsageDisplay } from "./display";
-import { useSidebarUsageHost } from "./hosts";
+import { useActiveServerId, useSidebarUsageHost } from "./hosts";
+import { resolveUsagePluginTarget, USAGE_PLUGIN_ID, USAGE_PLUGIN_SCREEN_ID } from "./plugin-target";
 import { useUsageHostReports } from "./queries";
 import { UsageSourceIcon } from "./source-icon";
 import { UsageMeter } from "./meter";
@@ -82,9 +87,9 @@ function useUsageSidebarItemState(): UsageSidebarItemState {
  * The sidebar footer's Usage item, shown from the first frame while it is on: a placeholder the
  * size of one summary line until the reports load, then each pinned window's percent and
  * balance's amount under its source's icon, or a plain Usage row when none has data. Every state
- * opens the Usage modal.
+ * opens Usage.
  */
-export function UsageSidebarItem() {
+export function UsageSidebarItem({ onBeforeNavigate }: { onBeforeNavigate?: () => void }) {
   const { t } = useTranslation();
   const state = useUsageSidebarItemState();
   return (
@@ -92,12 +97,14 @@ export function UsageSidebarItem() {
       label={t(builtinSidebarNavLabelKey("usage"))}
       state={state}
       errorLabel={t("providerUsage.refreshFailed")}
-      onPress={useOpenSidebarUsage()}
+      onPress={useOpenSidebarUsage(onBeforeNavigate)}
     />
   );
 }
 
-const OpenSidebarUsageContext = createContext<(() => void) | null>(null);
+const OpenSidebarUsageContext = createContext<((onBeforeNavigate?: () => void) => void) | null>(
+  null,
+);
 
 /**
  * One owner for the footer's Usage icon and Usage item: both open the Usage modal over the current
@@ -108,10 +115,28 @@ const OpenSidebarUsageContext = createContext<(() => void) | null>(null);
 export function UsageSidebarRoot({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const openUsage = useCallback(() => {
-    setMounted(true);
-    setOpen(true);
-  }, []);
+  const installations = usePluginInstallations(USAGE_PLUGIN_ID);
+  const activeServerId = useActiveServerId();
+  const target = resolveUsagePluginTarget(installations, activeServerId);
+  const targetServerId = target?.serverId ?? null;
+  const openUsage = useCallback(
+    (onBeforeNavigate?: () => void) => {
+      if (targetServerId === null) {
+        setMounted(true);
+        setOpen(true);
+        return;
+      }
+      rememberPluginContributionHost(pluginScreensHostKey(USAGE_PLUGIN_ID), targetServerId);
+      onBeforeNavigate?.();
+      router.push(
+        buildPluginSurfaceRoute(targetServerId, USAGE_PLUGIN_ID, {
+          kind: "surface",
+          id: USAGE_PLUGIN_SCREEN_ID,
+        }),
+      );
+    },
+    [targetServerId],
+  );
   const closeUsage = useCallback(() => setOpen(false), []);
   const unmountUsage = useCallback(() => setMounted(false), []);
 
@@ -123,11 +148,14 @@ export function UsageSidebarRoot({ children }: { children: ReactNode }) {
   );
 }
 
-/** Both sidebar entry points send the same open command. */
-export function useOpenSidebarUsage(): () => void {
+/**
+ * Both sidebar entry points send the same open command. `onBeforeNavigate` runs just before the
+ * app leaves for the plugin's page, so a drawer sidebar can close first.
+ */
+export function useOpenSidebarUsage(onBeforeNavigate?: () => void): () => void {
   const openUsage = useContext(OpenSidebarUsageContext);
   if (!openUsage) throw new Error("Sidebar Usage must be inside UsageSidebarRoot.");
-  return openUsage;
+  return useCallback(() => openUsage(onBeforeNavigate), [openUsage, onBeforeNavigate]);
 }
 
 function pinnedUsageLabel(
