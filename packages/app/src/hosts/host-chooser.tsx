@@ -10,6 +10,7 @@ import { create } from "zustand";
 import { StyleSheet } from "react-native-unistyles";
 import { HostStatusDot } from "@/components/host-status-dot";
 import { isWeb } from "@/constants/platform";
+import { dialogBackdropStyle } from "@/components/ui/modal-backdrop";
 import { useLocalDaemonServerId } from "@/hooks/use-is-local-daemon";
 import { resolveHostIcon } from "@/hosts/appearance";
 import { HostConnectionLine, HostIconGlyph, HostLatencyLabel } from "@/hosts/host-icon";
@@ -356,7 +357,7 @@ const styles = StyleSheet.create((theme) => ({
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
+    ...dialogBackdropStyle(theme.colors.background, theme.colorScheme, isWeb),
   },
   panel: {
     width: 640,
