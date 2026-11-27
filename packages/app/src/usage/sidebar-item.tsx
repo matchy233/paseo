@@ -9,7 +9,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import {
@@ -27,15 +26,14 @@ import { PressHighlight } from "@/components/ui/press-highlight";
 import { density } from "@/styles/density";
 import type { Theme } from "@/styles/theme";
 import { useRetainedPanelActive } from "@/components/retained-panel";
-import { pluginScreensHostKey, rememberPluginContributionHost } from "@/plugins/contribution-host";
 import { usePluginInstallations } from "@/plugins/registry";
-import { buildPluginSurfaceRoute } from "@/plugins/routes";
 import { useAppVisible } from "@/hooks/use-app-visible";
 import { useAppSettings } from "@/hooks/use-settings";
 import { builtinSidebarNavIcon, builtinSidebarNavLabelKey } from "@/sidebar-nav";
 import { useUsageDisplay } from "./display";
 import { useActiveServerId, useSidebarUsageHost } from "./hosts";
-import { resolveUsagePluginTarget, USAGE_PLUGIN_ID, USAGE_PLUGIN_SCREEN_ID } from "./plugin-target";
+import { PluginUsageModal } from "./plugin-usage-modal";
+import { resolveUsagePluginTarget, USAGE_PLUGIN_ID } from "./plugin-target";
 import { useUsageHostReports } from "./queries";
 import { UsageSourceIcon } from "./source-icon";
 import { UsageMeter } from "./meter";
@@ -100,10 +98,10 @@ function useTypographyKey(): string {
   return `${uiBaseFontSize}:${uiFontFamily ?? ""}`;
 }
 
-export function UsageSidebarItem({ onBeforeNavigate }: { onBeforeNavigate?: () => void }) {
+export function UsageSidebarItem() {
   const { t } = useTranslation();
   const state = useUsageSidebarItemState();
-  const openUsage = useOpenSidebarUsage(onBeforeNavigate);
+  const openUsage = useOpenSidebarUsage();
   const typographyKey = useTypographyKey();
   return (
     <UsageItemButton
@@ -151,9 +149,9 @@ export function UsageMoreMenuItem({ onSelect }: { onSelect: () => void }) {
   );
 }
 
-const OpenSidebarUsageContext = createContext<((onBeforeNavigate?: () => void) => void) | null>(
-  null,
-);
+const OpenSidebarUsageContext = createContext<(() => void) | null>(null);
+
+type UsageDialog = { kind: "plugin"; serverId: string } | { kind: "builtin" };
 
 /**
  * One owner for the footer's Usage icon and Usage item: both open the Usage modal over the current
@@ -163,48 +161,43 @@ const OpenSidebarUsageContext = createContext<((onBeforeNavigate?: () => void) =
  */
 export function UsageSidebarRoot({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
+  const [dialog, setDialog] = useState<UsageDialog | null>(null);
   const installations = usePluginInstallations(USAGE_PLUGIN_ID);
   const activeServerId = useActiveServerId();
   const target = resolveUsagePluginTarget(installations, activeServerId);
   const targetServerId = target?.serverId ?? null;
-  const openUsage = useCallback(
-    (onBeforeNavigate?: () => void) => {
-      if (targetServerId === null) {
-        setMounted(true);
-        setOpen(true);
-        return;
-      }
-      rememberPluginContributionHost(pluginScreensHostKey(USAGE_PLUGIN_ID), targetServerId);
-      onBeforeNavigate?.();
-      router.push(
-        buildPluginSurfaceRoute(targetServerId, USAGE_PLUGIN_ID, {
-          kind: "surface",
-          id: USAGE_PLUGIN_SCREEN_ID,
-        }),
-      );
-    },
-    [targetServerId],
-  );
+  const openUsage = useCallback(() => {
+    setDialog(
+      targetServerId === null ? { kind: "builtin" } : { kind: "plugin", serverId: targetServerId },
+    );
+    setOpen(true);
+  }, [targetServerId]);
   const closeUsage = useCallback(() => setOpen(false), []);
-  const unmountUsage = useCallback(() => setMounted(false), []);
+  const unmountUsage = useCallback(() => setDialog(null), []);
 
   return (
     <OpenSidebarUsageContext.Provider value={openUsage}>
       {children}
-      {mounted ? <UsageModal visible={open} onClose={closeUsage} onDismiss={unmountUsage} /> : null}
+      {dialog?.kind === "builtin" ? (
+        <UsageModal visible={open} onClose={closeUsage} onDismiss={unmountUsage} />
+      ) : null}
+      {dialog?.kind === "plugin" ? (
+        <PluginUsageModal
+          serverId={dialog.serverId}
+          visible={open}
+          onClose={closeUsage}
+          onDismiss={unmountUsage}
+        />
+      ) : null}
     </OpenSidebarUsageContext.Provider>
   );
 }
 
-/**
- * Both sidebar entry points send the same open command. `onBeforeNavigate` runs just before the
- * app leaves for the plugin's page, so a drawer sidebar can close first.
- */
-export function useOpenSidebarUsage(onBeforeNavigate?: () => void): () => void {
+/** Both sidebar entry points send the same open command. */
+export function useOpenSidebarUsage(): () => void {
   const openUsage = useContext(OpenSidebarUsageContext);
   if (!openUsage) throw new Error("Sidebar Usage must be inside UsageSidebarRoot.");
-  return useCallback(() => openUsage(onBeforeNavigate), [openUsage, onBeforeNavigate]);
+  return openUsage;
 }
 
 function pinnedUsageLabel(

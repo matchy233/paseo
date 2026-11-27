@@ -889,9 +889,7 @@ export function SidebarFooter({
               shortcutKeys={newAgentKeys}
             />
           ) : null}
-          {isInline("usage") ? (
-            <SidebarUsageIcon label={labels.usage} onBeforeNavigate={onBeforeNavigate} />
-          ) : null}
+          {isInline("usage") ? <SidebarUsageIcon label={labels.usage} /> : null}
           {isInline("hosts") ? (
             <SidebarFooterHostPicker
               label={labels.hosts}
@@ -920,7 +918,6 @@ export function SidebarFooter({
               onAddHost={handleAddHost}
               onManageHosts={handleManageHosts}
               onOpenHostSettings={handleOpenHostSettings}
-              onBeforeNavigate={onBeforeNavigate}
             />
           ) : null}
           {isInline("settings") ? (
@@ -938,14 +935,8 @@ export function SidebarFooter({
   );
 }
 
-function SidebarUsageIcon({
-  label,
-  onBeforeNavigate,
-}: {
-  label: string;
-  onBeforeNavigate?: () => void;
-}) {
-  const openUsage = useOpenSidebarUsage(onBeforeNavigate);
+function SidebarUsageIcon({ label }: { label: string }) {
+  const openUsage = useOpenSidebarUsage();
   return (
     <FooterIconButton
       onPress={openUsage}
@@ -957,10 +948,7 @@ function SidebarUsageIcon({
 }
 
 /** A row for each built-in item of the footer. */
-const FOOTER_BUILTIN_ROWS: Record<
-  BuiltinSidebarItemId<"footer">,
-  ComponentType<{ onBeforeNavigate?: () => void }>
-> = {
+const FOOTER_BUILTIN_ROWS: Record<BuiltinSidebarItemId<"footer">, ComponentType> = {
   usage: UsageSidebarItem,
 };
 
@@ -989,7 +977,7 @@ function SidebarFooterRows({ onBeforeNavigate }: { onBeforeNavigate?: () => void
             );
           }
           const Row = FOOTER_BUILTIN_ROWS[item.id];
-          return <Row key={item.key} onBeforeNavigate={onBeforeNavigate} />;
+          return <Row key={item.key} />;
         })}
       </View>
       <View style={styles.footerRowsSpacer} />
