@@ -34,7 +34,7 @@ import { BottomSafeAreaInset } from "@/components/ui/bottom-safe-area-inset";
 import { EditingTextInput, type EditingTextInputHandle } from "@/components/ui/text-input";
 import { useDismissibleOverlay } from "@/components/ui/overlay-dismissal";
 import { DismissBackdrop } from "@/components/ui/dismiss-backdrop";
-import { dialogBackdropStyle } from "@/components/ui/modal-backdrop";
+import { dialogBackdropStyle, dialogCardStyle } from "@/components/ui/modal-backdrop";
 import {
   IconButtonChromeProvider,
   iconButtonChromeGlyphSize,
@@ -119,7 +119,7 @@ const styles = StyleSheet.create((theme) => ({
     backgroundColor: theme.colors.surface0,
     borderRadius: theme.borderRadius.xl,
     borderWidth: 1,
-    borderColor: theme.colors.surface2,
+    ...dialogCardStyle(theme.colorScheme),
   },
   headerContainer: {
     borderBottomWidth: 1,
