@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentType, ReactNode } from "react";
 import { Alert, Pressable, ScrollView, View, type PressableStateCallbackType } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
-import { useFocusEffect, usePreventRemove } from "expo-router/react-navigation";
+import { useFocusEffect, useIsFocused, usePreventRemove } from "expo-router/react-navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StyleSheet, useUnistyles } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
@@ -120,6 +120,7 @@ import {
   PluginPage,
   type PluginPageSubject,
 } from "@/plugins/gallery";
+import { PluginUsageSurface, useHasUsagePlugin } from "@/usage";
 import { HostVoicePage } from "@/screens/settings/voice/voice-page";
 import ProjectsScreen from "@/screens/projects-screen";
 import ProjectSettingsScreen from "@/screens/project-settings-screen";
@@ -226,7 +227,15 @@ const HOST_SECTION_ITEMS: HostSectionItem[] = [
   { id: "daemon", labelKey: "settings.hostSections.daemon", icon: Server },
 ];
 
-function renderHostSettingsContent(view: Extract<SettingsView, { kind: "host" }>): ReactNode {
+function HostUsagePluginPage({ serverId }: { serverId: string }) {
+  const focused = useIsFocused();
+  return <PluginUsageSurface serverId={serverId} focused={focused} />;
+}
+
+function renderHostSettingsContent(
+  view: Extract<SettingsView, { kind: "host" }>,
+  hasUsagePlugin: boolean,
+): ReactNode {
   switch (view.section) {
     case "providers":
       return <HostProvidersPage serverId={view.serverId} />;
@@ -242,7 +251,11 @@ function renderHostSettingsContent(view: Extract<SettingsView, { kind: "host" }>
     case "voice":
       return <HostVoicePage serverId={view.serverId} />;
     case "usage":
-      return <HostUsagePage serverId={view.serverId} />;
+      return hasUsagePlugin ? (
+        <HostUsagePluginPage serverId={view.serverId} />
+      ) : (
+        <HostUsagePage serverId={view.serverId} />
+      );
     case "terminals":
       return <HostTerminalsPage serverId={view.serverId} />;
     case "plugins":
@@ -1332,6 +1345,7 @@ function SettingsDetailPane({
   detailTitle,
   detailActions,
   detailWidth,
+  detailFill,
   onBack,
   onRegisterBeforeLeave,
   content,
@@ -1341,6 +1355,8 @@ function SettingsDetailPane({
   detailTitle: string | undefined;
   detailActions: React.ReactNode;
   detailWidth: React.ComponentProps<typeof PageLayout>["width"];
+  /** The page draws its own heading and fills the pane, scrolling on its own. */
+  detailFill: boolean;
   onBack: () => void;
   onRegisterBeforeLeave: (guard: SettingsBeforeLeaveGuard | null) => void;
   content: React.ReactNode;
@@ -1371,6 +1387,7 @@ function SettingsDetailPane({
             onBack={isCompactLayout ? onBack : undefined}
             actions={detailActions}
             width={detailWidth}
+            fill={detailFill}
             titleTestID={isCompactLayout ? undefined : "settings-detail-header-title"}
             testID={isCompactLayout ? undefined : "settings-detail-scroll-body"}
           >
@@ -1622,6 +1639,10 @@ export default function SettingsScreen({ view }: SettingsScreenProps) {
   }, [devicesServerId, pluginGalleryServerId]);
   // The gallery and a plugin's page share one width, so opening a plugin keeps the page edges put.
   const detailWidth = pluginGalleryServerId || pluginPage ? "wide" : "default";
+  // With the Usage plugin on the host, its page takes the whole Usage pane, as it does in the
+  // sidebar's Usage dialog.
+  const usageServerId = view.kind === "host" && view.section === "usage" ? view.serverId : null;
+  const usagePluginServerId = useHasUsagePlugin(usageServerId) ? usageServerId : null;
 
   const aboutDiagnostics = useMemo(
     () => ({
@@ -1653,7 +1674,7 @@ export default function SettingsScreen({ view }: SettingsScreenProps) {
       );
     }
     if (view.kind === "host") {
-      return renderHostSettingsContent(view);
+      return renderHostSettingsContent(view, usagePluginServerId !== null);
     }
     if (view.kind === "project") {
       return (
@@ -1781,6 +1802,7 @@ export default function SettingsScreen({ view }: SettingsScreenProps) {
           detailTitle={detailTitle}
           detailActions={detailActions}
           detailWidth={detailWidth}
+          detailFill={usagePluginServerId !== null}
           onBack={handleBackFromDetail}
           onRegisterBeforeLeave={registerBeforeLeave}
           content={content}
