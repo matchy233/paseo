@@ -38,12 +38,18 @@ import { UsageModal } from "./usage-modal";
 const ThemedTriangleAlert = withUnistyles(TriangleAlert);
 const errorIconColor = (theme: Theme) => ({ color: theme.colors.statusDanger });
 
-/** Each summary window with data on the usage host, under its source; empty while none has. */
+/**
+ * Each summary window with data on the usage host, under its source; empty while none has. Also
+ * empty while Usage is the Usage plugin's page: that page has no pins and no switch for the
+ * summary, so the summary stays off.
+ */
 export function useUsageSummary(): readonly PinnedUsageSource[] {
   const { t } = useTranslation();
   const active = useRetainedPanelActive();
   const isAppVisible = useAppVisible();
-  const { inSidebar } = useUsageInSidebar();
+  const { inSidebar: summaryOn } = useUsageInSidebar();
+  const usesPlugin = useUsagePluginServerId(useActiveServerId()) !== null;
+  const inSidebar = summaryOn && !usesPlugin;
   const serverId = useUsageHostId();
   const reports = useUsageHostReports({
     serverId: inSidebar ? serverId : null,
