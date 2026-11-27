@@ -857,7 +857,7 @@ describe("evaluatePluginClientBundle", () => {
     expect(plugin.themes.map((theme) => [theme.id, theme.name])).toEqual([
       ["mocha", "Catppuccin Mocha"],
     ]);
-    expect(plugin.themes[0]?.colors.accent).toBe("#cba6f7");
+    expect(plugin.themes[0]).toMatchObject({ colors: { accent: "#cba6f7" } });
   });
 
   it("warns and skips an unsupported theme without crashing the plugin, and strips unknown theme keys", () => {
@@ -916,7 +916,7 @@ describe("evaluatePluginClientBundle", () => {
       expect(plugin.surfaces.map((s) => s.id)).toEqual(["main"]);
       expect(plugin.themes.map((t) => t.id)).toEqual(["mocha"]);
       expect(plugin.themes[0]).not.toHaveProperty("extraTop");
-      expect(plugin.themes[0]?.colors).not.toHaveProperty("futureToken");
+      expect(plugin.themes[0]).not.toHaveProperty("colors.futureToken");
       expect(warn).toHaveBeenCalled();
     } finally {
       warn.mockRestore();

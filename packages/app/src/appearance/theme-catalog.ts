@@ -1,7 +1,9 @@
-import type { PluginThemeOption } from "@/plugins/themes";
+import { isSystemThemePair, type PluginThemeOption, type SystemThemePair } from "@/plugins/themes";
 import {
   PLUGIN_THEME_PREFERENCE,
   THEME_OPTIONS,
+  darkTheme,
+  lightTheme,
   type Theme,
   type ThemePreference,
 } from "@/styles/theme";
@@ -16,13 +18,15 @@ export const ORDERED_THEME_OPTIONS = [
   ...THEME_OPTIONS.filter((option) => option.name !== "auto"),
 ] as const;
 
+const BUILT_IN_SYSTEM_PAIR: SystemThemePair = { light: lightTheme, dark: darkTheme };
+
 export interface ThemeCatalogOption {
   key: string;
   id: string;
   label: string;
   swatch: string | null;
   colorScheme: "light" | "dark" | null;
-  previewTheme: Theme | "system";
+  previewTheme: Theme | SystemThemePair;
   selected: boolean;
   select: () => void;
 }
@@ -52,7 +56,7 @@ export function resolveThemeCatalog(input: ResolveThemeCatalogInput): ThemeCatal
     label: input.labelForBuiltIn(option.name),
     swatch: "swatch" in option ? option.swatch : null,
     colorScheme: "theme" in option ? option.theme.colorScheme : null,
-    previewTheme: "theme" in option ? option.theme : "system",
+    previewTheme: "theme" in option ? option.theme : BUILT_IN_SYSTEM_PAIR,
     selected: input.selectedPluginTheme === null && builtInValue === option.name,
     select: () => input.onSelectBuiltIn(option.name),
   }));
@@ -62,7 +66,7 @@ export function resolveThemeCatalog(input: ResolveThemeCatalogInput): ThemeCatal
     id: option.id,
     label: option.name,
     swatch: option.swatch,
-    colorScheme: option.theme.colorScheme,
+    colorScheme: isSystemThemePair(option.theme) ? null : option.theme.colorScheme,
     previewTheme: option.theme,
     selected: input.selectedPluginTheme?.id === option.id,
     select: () => input.onSelectPlugin(option),

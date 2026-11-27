@@ -1,10 +1,16 @@
 import { PluginTranslationRuntime } from "@getpaseo/plugin/client/host";
 import { QueryClient } from "@tanstack/react-query";
-import type { PluginThemeContribution } from "@getpaseo/plugin";
+import type { PluginSystemThemeContribution, PluginThemeContribution } from "@getpaseo/plugin";
 import { describe, expect, it, vi } from "vitest";
 import { darkTheme, lightTheme } from "@/styles/theme";
 import { contrastRatio } from "@/utils/color";
-import { collectPluginThemes, rememberPluginThemeHost, resolveContributedTheme } from "./themes";
+import {
+  collectPluginThemes,
+  isSystemThemePair,
+  rememberPluginThemeHost,
+  resolveContributedTheme,
+  resolvePluginTheme,
+} from "./themes";
 import { buildPluginTheme, parsePluginThemeContribution } from "./themes/palette";
 import { toPluginTheme } from "./theme";
 import type { InstalledPlugin } from "./types";
@@ -46,7 +52,18 @@ const LATTE: PluginThemeContribution = {
   },
 };
 
-function installed(serverId: string, themes: PluginThemeContribution[]): InstalledPlugin {
+const IRIS: PluginSystemThemeContribution = {
+  id: "iris",
+  name: "Iris",
+  appearance: "system",
+  light: LATTE.colors,
+  dark: MOCHA.colors,
+};
+
+function installed(
+  serverId: string,
+  themes: (PluginThemeContribution | PluginSystemThemeContribution)[],
+): InstalledPlugin {
   return {
     id: "catppuccin",
     cleanup: () => undefined,
@@ -83,6 +100,15 @@ function installed(serverId: string, themes: PluginThemeContribution[]): Install
     notificationOpenHandlers: [],
     chatFooterItems: [],
   };
+}
+
+function onlyOption(contribution: PluginThemeContribution | PluginSystemThemeContribution) {
+  return collectPluginThemes([installed("host-a", [contribution])], new Set(["host-a"]))[0];
+}
+
+/** A fixed theme resolves the same under either OS scheme, so the scheme here is arbitrary. */
+function onlyTheme(contribution: PluginThemeContribution) {
+  return resolvePluginTheme(onlyOption(contribution), "light");
 }
 
 describe("toPluginTheme", () => {
@@ -147,8 +173,7 @@ describe("toPluginTheme", () => {
 
 describe("plugin theme palettes", () => {
   it("expands a contributed palette onto the semantic and terminal tokens", () => {
-    const option = collectPluginThemes([installed("host-a", [MOCHA])], new Set(["host-a"]))[0];
-    const theme = option.theme;
+    const theme = onlyTheme(MOCHA);
 
     expect(theme.colorScheme).toBe("dark");
     expect(theme.colors).toMatchObject({
@@ -177,22 +202,21 @@ describe("plugin theme palettes", () => {
   it("carries the accent on the foreground when no accent is given", () => {
     const { accent: _accent, ...colors } = MOCHA.colors;
     const contribution = { ...MOCHA, colors };
-    const theme = collectPluginThemes([installed("host-a", [contribution])], new Set(["host-a"]))[0]
-      .theme;
+    const theme = onlyTheme(contribution);
 
     expect(theme.colors.accent).toBe("#cdd6f4");
     expect(theme.colors.accentBright).toBe("#cdd6f4");
   });
 
   it("keeps the status and syntax tokens the built-in dark themes use", () => {
-    const theme = collectPluginThemes([installed("host-a", [MOCHA])], new Set(["host-a"]))[0].theme;
+    const theme = onlyTheme(MOCHA);
 
     expect(theme.colors.statusDanger).toBe(darkTheme.colors.statusDanger);
     expect(theme.colors.syntax).toEqual(darkTheme.colors.syntax);
   });
 
   it("derives a complete light theme from the same palette contract", () => {
-    const theme = collectPluginThemes([installed("host-a", [LATTE])], new Set(["host-a"]))[0].theme;
+    const theme = onlyTheme(LATTE);
 
     expect(theme.colorScheme).toBe("light");
     expect(theme.colors).toMatchObject({
@@ -212,6 +236,37 @@ describe("plugin theme palettes", () => {
     });
     expect(theme.colors.statusDanger).toBe(lightTheme.colors.statusDanger);
     expect(theme.colors.syntax).toEqual(lightTheme.colors.syntax);
+  });
+});
+
+describe("system plugin themes", () => {
+  it("follows the OS between its light and dark palettes", () => {
+    const option = onlyOption(IRIS);
+
+    const light = resolvePluginTheme(option, "light");
+    const dark = resolvePluginTheme(option, "dark");
+
+    expect(light.colorScheme).toBe("light");
+    expect(light.colors.surface0).toBe(LATTE.colors.background);
+    expect(dark.colorScheme).toBe("dark");
+    expect(dark.colors.surface0).toBe(MOCHA.colors.background);
+  });
+
+  it("keeps a fixed theme whatever the OS scheme is", () => {
+    expect(resolvePluginTheme(onlyOption(MOCHA), "light").colorScheme).toBe("dark");
+    expect(resolvePluginTheme(onlyOption(LATTE), "dark").colorScheme).toBe("light");
+  });
+
+  it("swatches with the light palette", () => {
+    expect(onlyOption(IRIS).swatch).toBe(LATTE.colors.background);
+  });
+
+  it("parses a system theme and rejects one missing a palette and ignores unknown fields", () => {
+    expect(parsePluginThemeContribution(IRIS)).toEqual(IRIS);
+    const { dark: _dark, ...lightOnly } = IRIS;
+    expect(() => parsePluginThemeContribution(lightOnly)).toThrow();
+    expect(parsePluginThemeContribution({ ...IRIS, colors: MOCHA.colors })).toEqual(IRIS);
+    expect(() => parsePluginThemeContribution({ ...MOCHA, appearance: "system" })).toThrow();
   });
 });
 
@@ -273,6 +328,7 @@ describe("plugin theme roles", () => {
   ] as const)("accepts and applies %s independently", (input, output) => {
     const contribution = withColors(MOCHA, { [input]: "#123456" });
     const parsed = parsePluginThemeContribution(contribution);
+    if (parsed.appearance === "system") throw new Error("Expected a fixed theme");
     const colors = buildPluginTheme({ ...contribution, colors: parsed.colors }).colors;
     expect(colors[output]).toBe("#123456");
     expect(() => parsePluginThemeContribution(withColors(MOCHA, { [input]: "no" }))).toThrow();
@@ -405,7 +461,7 @@ describe("collectPluginThemes", () => {
     const beforePick = bothHosts();
     expect(beforePick).toHaveLength(1);
     expect(beforePick[0]?.serverId).toBe("host-a");
-    expect(beforePick[0]?.theme.colors.surface0).toBe("#1e1e2e");
+    expect(beforePick[0]?.swatch).toBe("#1e1e2e");
 
     const onlyHostZ = collectPluginThemes([installed("host-z", [MOCHA_FORK])], SUPPORTED);
     expect(onlyHostZ[0]).toBeDefined();
@@ -414,11 +470,11 @@ describe("collectPluginThemes", () => {
     const afterPick = bothHosts();
     expect(afterPick).toHaveLength(1);
     expect(afterPick[0]?.serverId).toBe("host-z");
-    expect(afterPick[0]?.theme.colors.surface0).toBe("#11111b");
+    expect(afterPick[0]?.swatch).toBe("#11111b");
 
     const withoutHostZ = collectPluginThemes([installed("host-a", [MOCHA])], SUPPORTED);
     expect(withoutHostZ[0]?.serverId).toBe("host-a");
-    expect(withoutHostZ[0]?.theme.colors.surface0).toBe("#1e1e2e");
+    expect(withoutHostZ[0]?.swatch).toBe("#1e1e2e");
   });
 
   it("prefers an explicit preferredHost synchronously over an earlier peer host", () => {
@@ -430,7 +486,7 @@ describe("collectPluginThemes", () => {
 
     expect(options).toHaveLength(1);
     expect(options[0]?.serverId).toBe("host-z");
-    expect(options[0]?.theme.colors.surface0).toBe("#11111b");
+    expect(options[0] && resolvePluginTheme(options[0], "dark").colors.surface0).toBe("#11111b");
   });
 });
 
