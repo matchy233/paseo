@@ -546,17 +546,27 @@ async function claudeDirectoryIdentity(directory: string): Promise<string> {
   return fs.realpath(absolute).catch(() => absolute);
 }
 
+async function namedClaudeDirectories(home: string): Promise<string[]> {
+  const entries = await fs.readdir(home, { withFileTypes: true }).catch(() => []);
+  const directories: string[] = [];
+  for (const entry of entries) {
+    const name = entry.name;
+    if (!name.startsWith(".claude.") || name.length <= ".claude.".length) continue;
+    const directory = join(home, name);
+    if (
+      entry.isDirectory() ||
+      (entry.isSymbolicLink() && (await fs.stat(directory).catch(() => null))?.isDirectory())
+    ) {
+      directories.push(directory);
+    }
+  }
+  return directories.sort();
+}
+
 async function globalClaudeRoutes(lookup: ClaudeCredentialLookup): Promise<UsageInput[]> {
   const home = lookup.home ?? homedir();
   const primary = claudeConfigDirectory(lookup);
-  const names = await fs.readdir(home).catch(() => []);
-  const directories = [
-    join(home, ".claude"),
-    ...names
-      .filter((name) => name.startsWith(".claude.") && name.length > ".claude.".length)
-      .sort()
-      .map((name) => join(home, name)),
-  ];
+  const directories = [join(home, ".claude"), ...(await namedClaudeDirectories(home))];
   const routes = [await claudeRoute(lookup)];
   const seen = new Set([await claudeDirectoryIdentity(primary)]);
   for (const directory of directories) {
