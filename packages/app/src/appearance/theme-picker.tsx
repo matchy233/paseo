@@ -5,7 +5,8 @@ import { View, type PressableStateCallbackType } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { useIsCompactFormFactor } from "@/constants/layout";
-import { darkTheme, lightTheme, type Theme } from "@/styles/theme";
+import { isSystemThemePair, type SystemThemePair } from "@/plugins/themes";
+import type { Theme } from "@/styles/theme";
 import { useThemeOptions } from "./theme-options";
 
 const PREVIEW_ASPECT_RATIO = 16 / 9;
@@ -46,8 +47,8 @@ function ThemeTile({
   label: string;
   selected: boolean;
   onPress: () => void;
-  /** "system" follows the OS, so its preview shows both halves. */
-  previewTheme: Theme | "system";
+  /** A system pair follows the OS, so its preview shows both halves. */
+  previewTheme: Theme | SystemThemePair;
 }) {
   const isCompact = useIsCompactFormFactor();
   const accessibilityState = useMemo(() => ({ checked: selected }), [selected]);
@@ -70,8 +71,8 @@ function ThemeTile({
         aria-checked={selected}
       >
         <View style={styles.previewFrame}>
-          {previewTheme === "system" ? (
-            <SystemThemePreview />
+          {isSystemThemePair(previewTheme) ? (
+            <SystemThemePreview pair={previewTheme} />
           ) : (
             <ThemePreview theme={previewTheme} />
           )}
@@ -114,14 +115,14 @@ function ThemePreview({ theme }: { theme: Theme }) {
   );
 }
 
-/** "System" follows the OS: light on the left half, dark on the right. */
-function SystemThemePreview() {
+/** A theme that follows the OS: light on the left half, dark on the right. */
+function SystemThemePreview({ pair }: { pair: SystemThemePair }) {
   return (
     <View style={styles.preview}>
-      <ThemePreview theme={lightTheme} />
+      <ThemePreview theme={pair.light} />
       <View style={styles.systemDarkHalf}>
         <View style={styles.systemDarkOffset}>
-          <ThemePreview theme={darkTheme} />
+          <ThemePreview theme={pair.dark} />
         </View>
       </View>
     </View>

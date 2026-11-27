@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { PluginThemeContribution } from "@getpaseo/plugin";
+import type { PluginSystemThemeContribution, PluginThemeContribution } from "@getpaseo/plugin";
 import type { PluginMessage, PluginText } from "@getpaseo/plugin/client";
 import { isPluginMessage } from "@getpaseo/plugin/client/host";
 import { HexColorSchema } from "@getpaseo/protocol/messages";
@@ -43,17 +43,30 @@ const themeColorsSchema = z
   })
   .strip();
 
-// A plugin can contribute a translated name; the catalog resolves it for the app's locale.
-const pluginContributionSchema: z.ZodType<PluginThemeContribution<PluginText>> = z
+const fixedThemeSchema = z
   .object({
     id: z.string(),
-    name: z.union([themeNameSchema, z.custom<PluginMessage>(isPluginMessage)]),
+    name: z.string(),
     appearance: z.enum(["light", "dark"]),
     colors: themeColorsSchema,
   })
   .strip();
 
-const TOP_LEVEL_THEME_KEYS = new Set(["id", "name", "appearance", "colors"]);
+const systemThemeSchema = fixedThemeSchema.omit({ colors: true }).extend({
+  appearance: z.literal("system"),
+  light: themeColorsSchema,
+  dark: themeColorsSchema,
+});
+
+// The catalog resolves a translated name for the app's locale.
+const pluginThemeNameSchema = z.union([themeNameSchema, z.custom<PluginMessage>(isPluginMessage)]);
+const pluginContributionSchema = z.discriminatedUnion("appearance", [
+  fixedThemeSchema.extend({ name: pluginThemeNameSchema }),
+  systemThemeSchema.extend({ name: pluginThemeNameSchema }),
+]);
+
+const FIXED_THEME_KEYS = new Set(Object.keys(fixedThemeSchema.shape));
+const SYSTEM_THEME_KEYS = new Set(Object.keys(systemThemeSchema.shape));
 const THEME_COLOR_KEYS = new Set(Object.keys(themeColorsSchema.shape));
 
 function warnUnknownThemeKeys(
@@ -70,21 +83,23 @@ function warnUnknownThemeKeys(
 
 // A snapshot keeps the name resolved when it was taken. A translated name has no length limit and
 // is not trimmed, so the stored text is not checked against the plain name's rules.
-const contributionSchema: z.ZodType<PluginThemeContribution> = z
-  .object({
-    id: z.string(),
-    name: z.string(),
-    appearance: z.enum(["light", "dark"]),
-    colors: themeColorsSchema,
-  })
-  .strip();
+const contributionSchema = z.discriminatedUnion("appearance", [
+  fixedThemeSchema,
+  systemThemeSchema,
+]);
 
-export function parsePluginThemeContribution(value: unknown): PluginThemeContribution<PluginText> {
+export function parsePluginThemeContribution(
+  value: unknown,
+): PluginThemeContribution<PluginText> | PluginSystemThemeContribution<PluginText> {
   const parsed = pluginContributionSchema.parse(value);
-  warnUnknownThemeKeys(`Theme ${parsed.id}`, value, TOP_LEVEL_THEME_KEYS);
-  const rawColors =
-    typeof value === "object" && value !== null ? Reflect.get(value, "colors") : undefined;
-  warnUnknownThemeKeys(`Theme ${parsed.id} colors`, rawColors, THEME_COLOR_KEYS);
+  const label = `Theme ${parsed.id}`;
+  const isSystem = parsed.appearance === "system";
+  warnUnknownThemeKeys(label, value, isSystem ? SYSTEM_THEME_KEYS : FIXED_THEME_KEYS);
+  if (typeof value === "object" && value !== null) {
+    for (const palette of isSystem ? ["light", "dark"] : ["colors"]) {
+      warnUnknownThemeKeys(`${label} ${palette}`, Reflect.get(value, palette), THEME_COLOR_KEYS);
+    }
+  }
   return parsed;
 }
 
