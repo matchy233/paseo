@@ -281,7 +281,7 @@ function useSheetSpaceKeyProps(
 }
 
 export interface MenuItemProps {
-  description?: string;
+  description?: ReactNode;
   onSelect?: () => void;
   disabled?: boolean;
   muted?: boolean;
