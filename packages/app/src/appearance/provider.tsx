@@ -14,11 +14,13 @@ import {
   useAppSettings,
   type AppSettings,
 } from "@/hooks/use-settings";
+import { useColorScheme } from "@/hooks/use-color-scheme";
 import { usePluginCatalogStatus } from "@/plugins/registry";
 import {
   pluginThemeOption,
   rememberPluginThemeHost,
   resolveContributedTheme,
+  resolvePluginTheme,
   snapshotPluginTheme,
   usePluginThemeCatalog,
   type PluginThemeOption,
@@ -37,14 +39,16 @@ interface ContributedThemes {
 interface ApplyThemeInput {
   preference: AppSettings["theme"];
   contributedTheme: PluginThemeOption | null;
+  systemScheme: "light" | "dark";
 }
 
 const ContributedThemesContext = createContext<ContributedThemes | null>(null);
 
-function applyTheme({ preference, contributedTheme }: ApplyThemeInput): void {
+function applyTheme({ preference, contributedTheme, systemScheme }: ApplyThemeInput): void {
   if (contributedTheme) {
-    const themeName = PLUGIN_THEME_NAMES[contributedTheme.theme.colorScheme];
-    UnistylesRuntime.updateTheme(themeName, () => contributedTheme.theme);
+    const theme = resolvePluginTheme(contributedTheme, systemScheme);
+    const themeName = PLUGIN_THEME_NAMES[theme.colorScheme];
+    UnistylesRuntime.updateTheme(themeName, () => theme);
     UnistylesRuntime.setAdaptiveThemes(false);
     UnistylesRuntime.setTheme(themeName);
     return;
@@ -109,10 +113,12 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     void updateSettings({ pluginThemeSnapshot: snapshot });
   }, [isLoading, snapshot, settings.pluginThemeSnapshot, updateSettings]);
 
+  // A system plugin theme follows the OS itself; Unistyles' adaptive mode only knows the built-ins.
+  const systemScheme = useColorScheme() === "dark" ? "dark" : "light";
   const contentMaxWidth = resolveContentMaxWidth(settings);
   useEffect(() => {
     if (isLoading) return;
-    applyTheme({ preference: settings.theme, contributedTheme: selected });
+    applyTheme({ preference: settings.theme, contributedTheme: selected, systemScheme });
     applyAppearance({
       uiFontFamily: settings.uiFontFamily,
       monoFontFamily: settings.monoFontFamily,
@@ -126,6 +132,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   }, [
     isLoading,
     selected,
+    systemScheme,
     settings.theme,
     settings.uiFontFamily,
     settings.monoFontFamily,
