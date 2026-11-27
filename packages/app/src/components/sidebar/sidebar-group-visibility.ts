@@ -51,6 +51,14 @@ function isOpenWorkspace(
   );
 }
 
+/** The row the selection points at, or null when it is not in `items`. */
+export function findOpenWorkspace<T extends SidebarGroupItem>(
+  items: readonly T[],
+  selection: ActiveWorkspaceSelection | null,
+): T | null {
+  return items.find((item) => isOpenWorkspace(item, selection)) ?? null;
+}
+
 export function selectSidebarGroupVisibility<T extends SidebarGroupItem>(
   input: SidebarGroupVisibilityInput<T>,
 ): SidebarGroupVisibility<T> {
