@@ -139,6 +139,8 @@ registerDevRunnerShutdownSignals({ signalSource: process, stop: stopAll });
 spawnChild("metro", "npx", ["expo", "start", "--port", String(expoPort)], {
   cwd: appDir,
   detached: true,
+  // npx is npx.cmd on Windows, which Node can only start through a shell.
+  shell: process.platform === "win32",
   env: {
     ...process.env,
     ...colorEnv,
