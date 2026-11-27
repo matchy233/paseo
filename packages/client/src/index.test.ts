@@ -272,6 +272,7 @@ test("createPaseoApi borrows daemon capabilities without exposing connection own
     "projects",
     "providers",
     "terminals",
+    "usage",
     "workspaces",
   ]);
   expect("connect" in paseo).toBe(false);
@@ -1598,6 +1599,51 @@ test("waitForReady reads an older host on the existing connection", async () => 
   );
   await expect(waiting).resolves.toMatchObject({ entries: [] });
   expect(FakeWebSocket.instances).toHaveLength(1);
+  await client.close();
+});
+
+test("usage reports reach the callback as each arrives, then the call resolves with all of them", async () => {
+  const { client, ws } = await connectClient({ usageSources: true });
+  const seen: string[] = [];
+
+  const result = client.usage.listReports({ requestId: "usage-reports-request" }, (report) =>
+    seen.push(report.sourceId),
+  );
+  expect(parseSentSessionMessage(ws.sent.at(-1))).toMatchObject({
+    type: "usage.list_reports.request",
+    requestId: "usage-reports-request",
+  });
+  const report = (sourceId: string) => ({
+    id: sourceId,
+    account: {},
+    fetchedAt: "2026-11-27T00:00:00.000Z",
+    sourceId,
+    sourceLabel: sourceId,
+    report: { status: "available", windows: [] },
+  });
+  ws.message(
+    sessionMessage({
+      type: "usage.list_reports.update",
+      payload: { requestId: "usage-reports-request", report: report("claude") },
+    }),
+  );
+  expect(seen).toEqual(["claude"]);
+  ws.message(
+    sessionMessage({
+      type: "usage.list_reports.update",
+      payload: { requestId: "usage-reports-request", report: report("antigravity") },
+    }),
+  );
+  ws.message(
+    sessionMessage({
+      type: "usage.list_reports.response",
+      payload: { requestId: "usage-reports-request", error: null },
+    }),
+  );
+
+  const { reports } = await result;
+  expect(reports.map((entry) => entry.sourceId)).toEqual(["claude", "antigravity"]);
+  expect(seen).toEqual(["claude", "antigravity"]);
   await client.close();
 });
 
