@@ -53,5 +53,28 @@ export function dialogBackdropStyle(
   return { backgroundColor: withAlpha(background, alpha) ?? PLAIN_SCRIM };
 }
 
+export interface DialogCardStyle {
+  borderColor: string;
+  boxShadow: string;
+}
+
+/**
+ * What lifts a dialog off its backdrop, after T3 Code's `dialog-glass`: a faint edge and a large,
+ * soft, downward shadow whose negative spread keeps it from showing at the sides. Dark themes get
+ * a deeper shadow and a 1px highlight along the top edge. Spread over a card's own style.
+ */
+export function dialogCardStyle(colorScheme: "light" | "dark"): DialogCardStyle {
+  if (colorScheme === "dark") {
+    return {
+      borderColor: "rgba(255, 255, 255, 0.08)",
+      boxShadow: "inset 0 1px rgba(255, 255, 255, 0.04), 0 24px 72px -20px rgba(0, 0, 0, 0.9)",
+    };
+  }
+  return {
+    borderColor: "rgba(0, 0, 0, 0.1)",
+    boxShadow: "0 24px 64px -24px rgba(0, 0, 0, 0.65)",
+  };
+}
+
 /** Behind a full-screen image: T3's media backdrop is black at 75% and not blurred. */
 export const MEDIA_BACKDROP_STYLE: BackdropStyle = { backgroundColor: "rgba(0, 0, 0, 0.75)" };
