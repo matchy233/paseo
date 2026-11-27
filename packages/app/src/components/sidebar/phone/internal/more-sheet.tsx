@@ -80,6 +80,7 @@ export function PhoneMoreSheet({
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<View | null>(null);
+  const openUsage = useOpenSidebarUsage();
   const { inSidebar: usageInSidebar } = useUsageInSidebar();
   const setCommandCenterOpen = useKeyboardShortcutsStore((state) => state.setCommandCenterOpen);
   const { closeSidebar, onAddProject } = actions;
@@ -96,7 +97,6 @@ export function PhoneMoreSheet({
     setOpen(false);
     closeSidebar();
   }, [closeSidebar]);
-  const openUsage = useOpenSidebarUsage(beforePluginNavigate);
 
   const pages = useMemo(
     (): MenuPageDefinition[] => [
