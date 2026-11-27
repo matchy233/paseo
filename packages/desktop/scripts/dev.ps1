@@ -16,7 +16,10 @@ $PreviousForceColor = $env:FORCE_COLOR
 try {
     $env:NO_COLOR = "1"
     $env:FORCE_COLOR = "0"
-    $env:EXPO_PORT = (npx get-port-cli 8081 8082 8083 8084 8085).Trim()
+    # A preset EXPO_PORT wins: hosts allow the dev app by its exact origin, port included.
+    if (-not $env:EXPO_PORT) {
+        $env:EXPO_PORT = (npx get-port-cli 8081 8082 8083 8084 8085).Trim()
+    }
 } finally {
     if ($null -eq $PreviousNoColor) {
         Remove-Item Env:\NO_COLOR -ErrorAction SilentlyContinue
