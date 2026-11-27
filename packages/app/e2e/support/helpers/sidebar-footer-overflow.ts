@@ -5,6 +5,7 @@ const FOOTER_LINE_TEST_IDS = [
   "sidebar-add-project",
   "sidebar-usage-icon",
   "sidebar-hosts-trigger",
+  "sidebar-update-hosts",
   "sidebar-help",
   "sidebar-footer-overflow",
   "sidebar-settings",
@@ -109,7 +110,7 @@ export async function expectFooterOverflowActions(page: Page, names: string[]): 
 }
 
 export async function chooseFooterOverflowAction(page: Page, name: string): Promise<void> {
-  await footerOverflowMenu(page).getByRole("menuitem", { name }).click();
+  await footerOverflowMenu(page).getByRole("menuitem", { name, exact: true }).click();
 }
 
 /** Every row of the open overflow menu, and of the page it opened, is inside the viewport's width. */
