@@ -9,7 +9,7 @@ import {
   formatResetTime,
   formatRunsOutLabel,
 } from "./format";
-import { UsageMeter } from "./meter";
+import { paceTickPercent, usageTint } from "./bar-style";
 import { displayPercent } from "./model";
 import { usagePace } from "./pace";
 import { UsagePinGlyph, UsagePinRow, type UsagePinProps } from "./pin-row";
@@ -18,14 +18,17 @@ import type { UsageDisplayAs } from "./preferences";
 import { windowTone } from "./tone";
 import type { UsageTone, UsageWindow } from "./types";
 import { useRelativeTimeTick } from "./use-relative-time-tick";
+import { UsageWindowMeter } from "./window-meter";
 
 export function UsageWindowBar({
   window,
   displayAs,
   retained = false,
   forecastAt,
+  sourceId,
   ...pin
 }: UsagePinProps & {
+  sourceId?: string;
   retained?: boolean;
   forecastAt: string | null;
   window: UsageWindow;
@@ -50,6 +53,8 @@ export function UsageWindowBar({
         datapoints={datapoints}
         percent={shownPct ?? 0}
         tone={forecast?.tone ?? windowTone(window)}
+        tint={sourceId ? usageTint(sourceId) : null}
+        tickPercent={paceTickPercent(window, now, displayAs)}
         pinnable={pin.pinnable}
         pinned={pin.pinned}
       />
@@ -63,6 +68,8 @@ function WindowRowContent({
   datapoints,
   percent,
   tone,
+  tint,
+  tickPercent,
   pinnable,
   pinned,
 }: {
@@ -71,6 +78,8 @@ function WindowRowContent({
   datapoints: readonly (string | null)[];
   percent: number;
   tone: UsageTone;
+  tint: string | null;
+  tickPercent: number | null;
   pinnable: boolean;
   pinned: boolean;
 }) {
@@ -85,7 +94,7 @@ function WindowRowContent({
         </Text>
         {pinnable ? <UsagePinGlyph pinned={pinned} /> : null}
       </View>
-      <UsageMeter percent={percent} tone={tone} />
+      <UsageWindowMeter percent={percent} tone={tone} tint={tint} tickPercent={tickPercent} />
       <UsageDatapointLine datapoints={datapoints} />
     </>
   );
