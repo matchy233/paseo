@@ -2087,6 +2087,23 @@ plugin's other contributions fail to load with it, so raise `requirements.paseo`
 `appearance` is `"light"` or `"dark"`. Paseo uses it to select the matching surface, status,
 diff, syntax, terminal, and shadow derivation.
 
+To follow the OS like the built-in System theme, set `appearance: "system"` and give two palettes,
+`light` and `dark`, in place of `colors`. The theme shows as one tile and switches palettes when the
+system does:
+
+```ts
+client.addTheme({
+  id: "iris",
+  name: "Iris",
+  appearance: "system",
+  light: { background: "#f8f7f9", foreground: "#241523" /* ... */ },
+  dark: { background: "#1d1929", foreground: "#fffaff" /* ... */ },
+});
+```
+
+Apps without system theme support reject `"system"`, and the plugin's other contributions fail to
+load with it.
+
 Only one contributed theme is active at a time. Selecting one persists the choice; if the plugin is
 later disabled or removed, Paseo falls back to the default theme rather than leaving the app
 unpainted.

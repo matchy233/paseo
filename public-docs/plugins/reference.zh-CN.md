@@ -1672,6 +1672,20 @@ export default function contribute(client: PluginClientContext) {
 
 `appearance` 为 `"light"` 或 `"dark"`。Paseo 用它选择对应的表面、状态、diff、语法高亮、终端和阴影的推导方式。
 
+想像内置的“系统”主题那样跟随系统切换，把 `appearance` 设为 `"system"`，并用 `light` 和 `dark` 两套调色板代替 `colors`。这个主题只显示为一个选项，系统切换明暗时它跟着切换调色板：
+
+```ts
+client.addTheme({
+  id: "iris",
+  name: "Iris",
+  appearance: "system",
+  light: { background: "#f8f7f9", foreground: "#241523" /* ... */ },
+  dark: { background: "#1d1929", foreground: "#fffaff" /* ... */ },
+});
+```
+
+不支持系统主题的旧版应用会拒绝 `"system"`，该插件的其他贡献也会随之加载失败。
+
 同一时间只有一个贡献的主题处于启用状态。选择一个主题会保存这项选择；如果之后插件被停用或移除，Paseo 会退回到默认主题，而不会让应用失去配色。
 
 主题需要一个支持它们的宿主。在 `addTheme` 之前发布的客户端无法执行该客户端入口，并会报告 `client.addTheme is not a function`。请更新客户端。
