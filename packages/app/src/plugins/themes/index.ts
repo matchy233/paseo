@@ -3,7 +3,7 @@ import { isPluginMessage } from "@getpaseo/plugin/client/host";
 import { useMemo } from "react";
 import { z } from "zod";
 import { HexColorSchema } from "@getpaseo/protocol/messages";
-import type { PluginThemeContribution } from "../types";
+import type { PluginSystemThemeContribution, PluginThemeContribution } from "../types";
 import { useHostFeatureMap } from "@/runtime/host-features";
 import {
   buildDarkSemanticColors,
@@ -27,48 +27,78 @@ import {
 import { useInstalledPlugins } from "../registry";
 import type { InstalledPlugin } from "../types";
 
-const contributionSchema: z.ZodType<PluginThemeContribution> = z.strictObject({
-  id: z.string(),
-  name: z.union([z.string().trim().min(1).max(60), z.custom<PluginMessage>(isPluginMessage)]),
-  appearance: z.enum(["light", "dark"]),
-  colors: z.strictObject({
-    background: HexColorSchema,
-    foreground: HexColorSchema,
-    raised: HexColorSchema,
-    control: HexColorSchema,
-    border: HexColorSchema,
-    accent: HexColorSchema.optional(),
-    mutedForeground: HexColorSchema,
-    ring: HexColorSchema,
-    sidebar: HexColorSchema.optional(),
-    sidebarHover: HexColorSchema.optional(),
-    sidebarSelected: HexColorSchema.optional(),
-    surface3: HexColorSchema.optional(),
-    surface4: HexColorSchema.optional(),
-    foregroundExtraMuted: HexColorSchema.optional(),
-  }),
+const colorsSchema = z.strictObject({
+  background: HexColorSchema,
+  foreground: HexColorSchema,
+  raised: HexColorSchema,
+  control: HexColorSchema,
+  border: HexColorSchema,
+  accent: HexColorSchema.optional(),
+  mutedForeground: HexColorSchema,
+  ring: HexColorSchema,
+  sidebar: HexColorSchema.optional(),
+  sidebarHover: HexColorSchema.optional(),
+  sidebarSelected: HexColorSchema.optional(),
+  surface3: HexColorSchema.optional(),
+  surface4: HexColorSchema.optional(),
+  foregroundExtraMuted: HexColorSchema.optional(),
 });
+
+const nameSchema = z.union([
+  z.string().trim().min(1).max(60),
+  z.custom<PluginMessage>(isPluginMessage),
+]);
+
+const contributionSchema: z.ZodType<PluginThemeContribution | PluginSystemThemeContribution> =
+  z.discriminatedUnion("appearance", [
+    z.strictObject({
+      id: z.string(),
+      name: nameSchema,
+      appearance: z.literal("light"),
+      colors: colorsSchema,
+    }),
+    z.strictObject({
+      id: z.string(),
+      name: nameSchema,
+      appearance: z.literal("dark"),
+      colors: colorsSchema,
+    }),
+    z.strictObject({
+      id: z.string(),
+      name: nameSchema,
+      appearance: z.literal("system"),
+      light: colorsSchema,
+      dark: colorsSchema,
+    }),
+  ]);
+
+/** A theme that follows the OS: `light` while the system is light, `dark` while it is dark. */
+export interface SystemThemePair {
+  light: Theme;
+  dark: Theme;
+}
 
 export interface PluginThemeOption {
   id: string;
   serverId: string;
   name: string;
   swatch: string;
-  theme: Theme;
+  theme: Theme | SystemThemePair;
 }
 
 interface PluginThemeTarget {
   serverId: string;
-  contribution: PluginThemeContribution;
+  contribution: PluginThemeContribution | PluginSystemThemeContribution;
   plugin: InstalledPlugin;
 }
 
-export function parsePluginThemeContribution(value: unknown): PluginThemeContribution {
+export function parsePluginThemeContribution(
+  value: unknown,
+): PluginThemeContribution | PluginSystemThemeContribution {
   return contributionSchema.parse(value);
 }
 
-function buildDarkPluginTheme(contribution: PluginThemeContribution): Theme {
-  const colors = contribution.colors;
+function buildDarkPluginTheme(colors: PluginThemeContribution["colors"]): Theme {
   const accent = colors.accent ?? colors.foreground;
   const fills = deriveNeutralFills(colors.background, colors.foreground, "dark");
   const sidebar = colors.sidebar ?? colors.background;
@@ -108,8 +138,7 @@ function buildDarkPluginTheme(contribution: PluginThemeContribution): Theme {
   );
 }
 
-function buildLightPluginTheme(contribution: PluginThemeContribution): Theme {
-  const colors = contribution.colors;
+function buildLightPluginTheme(colors: PluginThemeContribution["colors"]): Theme {
   const accent = colors.accent ?? colors.foreground;
   const fills = deriveNeutralFills(colors.background, colors.foreground, "light");
   const sidebar = colors.sidebar ?? colors.control;
@@ -153,8 +182,36 @@ function buildLightPluginTheme(contribution: PluginThemeContribution): Theme {
 
 export function buildPluginTheme(contribution: PluginThemeContribution): Theme {
   return contribution.appearance === "light"
-    ? buildLightPluginTheme(contribution)
-    : buildDarkPluginTheme(contribution);
+    ? buildLightPluginTheme(contribution.colors)
+    : buildDarkPluginTheme(contribution.colors);
+}
+
+function buildOptionTheme(
+  contribution: PluginThemeContribution | PluginSystemThemeContribution,
+): Theme | SystemThemePair {
+  if (contribution.appearance !== "system") return buildPluginTheme(contribution);
+  return {
+    light: buildLightPluginTheme(contribution.light),
+    dark: buildDarkPluginTheme(contribution.dark),
+  };
+}
+
+function swatchOf(contribution: PluginThemeContribution | PluginSystemThemeContribution): string {
+  return contribution.appearance === "system"
+    ? contribution.light.background
+    : contribution.colors.background;
+}
+
+export function isSystemThemePair(theme: Theme | SystemThemePair): theme is SystemThemePair {
+  return "light" in theme && "dark" in theme;
+}
+
+/** The theme to paint now: a system pair picks the OS scheme, a fixed theme ignores it. */
+export function resolvePluginTheme(
+  option: Pick<PluginThemeOption, "theme">,
+  scheme: "light" | "dark",
+): Theme {
+  return isSystemThemePair(option.theme) ? option.theme[scheme] : option.theme;
 }
 
 function selectTarget(id: string, targets: PluginThemeTarget[]): PluginThemeTarget {
@@ -184,8 +241,8 @@ export function collectPluginThemes(
       id,
       serverId: target.serverId,
       name: target.plugin.i18n.resolve(target.contribution.name, target.plugin.locale),
-      swatch: target.contribution.colors.background,
-      theme: buildPluginTheme(target.contribution),
+      swatch: swatchOf(target.contribution),
+      theme: buildOptionTheme(target.contribution),
     };
   });
 }
