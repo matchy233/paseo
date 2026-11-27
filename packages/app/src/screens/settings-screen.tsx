@@ -131,7 +131,7 @@ import {
   PluginPage,
   type PluginPageSubject,
 } from "@/plugins/gallery";
-import { PluginUsageSurface, useHasUsagePlugin } from "@/usage";
+import { PluginUsageSurface, useUsagePluginServerId } from "@/usage";
 import { HostVoicePage } from "@/screens/settings/voice/voice-page";
 import ProjectsScreen from "@/screens/projects-screen";
 import ProjectSettingsScreen from "@/screens/project-settings-screen";
@@ -251,7 +251,7 @@ function HostUsagePluginPage({ serverId }: { serverId: string }) {
 
 function renderHostSettingsContent(
   view: Extract<SettingsView, { kind: "host" }>,
-  hasUsagePlugin: boolean,
+  usagePluginServerId: string | null,
 ): ReactNode {
   switch (view.section) {
     case "providers":
@@ -268,8 +268,8 @@ function renderHostSettingsContent(
     case "voice":
       return <HostVoicePage serverId={view.serverId} />;
     case "usage":
-      return hasUsagePlugin ? (
-        <HostUsagePluginPage serverId={view.serverId} />
+      return usagePluginServerId ? (
+        <HostUsagePluginPage serverId={usagePluginServerId} />
       ) : (
         <HostUsagePage serverId={view.serverId} />
       );
@@ -1674,10 +1674,11 @@ export default function SettingsScreen({ view }: SettingsScreenProps) {
   }, [devicesServerId, pluginGalleryServerId]);
   // The gallery and a plugin's page share one width, so opening a plugin keeps the page edges put.
   const detailWidth = pluginGalleryServerId || pluginPage ? "wide" : "default";
-  // With the Usage plugin on the host, its page takes the whole Usage pane, as it does in the
-  // sidebar's Usage dialog.
-  const usageServerId = view.kind === "host" && view.section === "usage" ? view.serverId : null;
-  const usagePluginServerId = useHasUsagePlugin(usageServerId) ? usageServerId : null;
+  // The Usage pane shows the page the sidebar's Usage dialog opens: the Usage plugin's page, from
+  // this host when it has the plugin, else from a host that does.
+  const usagePluginHost = useUsagePluginServerId(view.kind === "host" ? view.serverId : null);
+  const usagePluginServerId =
+    view.kind === "host" && view.section === "usage" ? usagePluginHost : null;
 
   const aboutDiagnostics = useMemo(
     () => ({
@@ -1709,7 +1710,7 @@ export default function SettingsScreen({ view }: SettingsScreenProps) {
       );
     }
     if (view.kind === "host") {
-      return renderHostSettingsContent(view, usagePluginServerId !== null);
+      return renderHostSettingsContent(view, usagePluginServerId);
     }
     if (view.kind === "project") {
       return (
