@@ -1,5 +1,6 @@
 /**
- * The plugin whose Usage page the sidebar's Usage entries open instead of the built-in modal.
+ * The plugin whose Usage page the sidebar's Usage entries and the Usage settings page show instead
+ * of the built-in Usage.
  * This fork points them at the Cost & usage plugin; with it not installed they open the modal.
  */
 export const USAGE_PLUGIN_ID = "cost-usage";
