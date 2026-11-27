@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { dialogBackdropStyle, MEDIA_BACKDROP_STYLE, withAlpha } from "./modal-backdrop";
+import {
+  dialogBackdropStyle,
+  dialogCardStyle,
+  MEDIA_BACKDROP_STYLE,
+  withAlpha,
+} from "./modal-backdrop";
 
 describe("withAlpha", () => {
   it("reads six-digit, three-digit and rgb colours", () => {
@@ -52,5 +57,21 @@ describe("dialogBackdropStyle", () => {
 describe("MEDIA_BACKDROP_STYLE", () => {
   it("is black at 75% with no blur, so images keep their colours", () => {
     expect(MEDIA_BACKDROP_STYLE).toEqual({ backgroundColor: "rgba(0, 0, 0, 0.75)" });
+  });
+});
+
+describe("dialogCardStyle", () => {
+  it("lifts a light dialog off its backdrop with T3's large soft shadow and a faint edge", () => {
+    expect(dialogCardStyle("light")).toEqual({
+      borderColor: "rgba(0, 0, 0, 0.1)",
+      boxShadow: "0 24px 64px -24px rgba(0, 0, 0, 0.65)",
+    });
+  });
+
+  it("uses a deeper shadow and a top highlight in dark themes", () => {
+    expect(dialogCardStyle("dark")).toEqual({
+      borderColor: "rgba(255, 255, 255, 0.08)",
+      boxShadow: "inset 0 1px rgba(255, 255, 255, 0.04), 0 24px 72px -20px rgba(0, 0, 0, 0.9)",
+    });
   });
 });
