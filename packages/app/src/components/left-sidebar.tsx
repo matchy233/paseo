@@ -2,6 +2,7 @@ import { router, usePathname } from "expo-router";
 import { SidebarViewSlot } from "@/plugins/sidebar-view";
 import { useAddHost } from "@/hosts/add-host";
 import type { LucideIcon } from "lucide-react-native";
+import ArrowUpToLine from "lucide-react-native/icons/arrow-up-to-line";
 import FolderPlus from "lucide-react-native/icons/folder-plus";
 import GitBranch from "lucide-react-native/icons/git-branch";
 import Server from "lucide-react-native/icons/server";
@@ -52,7 +53,12 @@ import { SidebarFooterIconHighlight } from "@/components/sidebar/sidebar-footer-
 import { SidebarHelpMenu } from "@/components/sidebar/sidebar-help-menu";
 import { SidebarHostPicker } from "@/components/sidebar/sidebar-host-picker";
 import { SidebarFooterOverflowMenu } from "@/components/sidebar/sidebar-footer-overflow-menu";
-import type { SidebarFooterAction } from "@/components/sidebar-footer-layout";
+import { useBatchHostUpdate } from "@/components/sidebar/use-batch-host-update";
+import {
+  resolveSidebarFooterLayout,
+  sidebarFooterActions,
+  type SidebarFooterAction,
+} from "@/components/sidebar-footer-layout";
 import { ICON_BUTTON_SIZES, iconSizeFor, mapLayout } from "@/components/ui/control-geometry";
 import { iconButtonChromeHang, useIconButtonChromeStyle } from "@/components/ui/icon-button-chrome";
 import { SidebarResizeHandle } from "@/components/sidebar-resize-handle";
@@ -96,7 +102,7 @@ import {
 import { useActiveWorkspaceSelection } from "@/stores/navigation-active-workspace-store";
 import { useSettingsSidebarWorkspace } from "@/navigation/settings-presentation";
 import { openSettingsFromSidebar } from "@/navigation/settings-navigation";
-import { UsageSidebarItem, UsageSidebarRoot, useOpenSidebarUsage } from "@/usage";
+import { UsageSidebarItem, UsageSidebarRoot, useOpenSidebarUsage, useUsageInSidebar } from "@/usage";
 import { SidebarAgentListSkeleton } from "./sidebar-agent-list-skeleton";
 import { SidebarCalloutSlot } from "./sidebar-callout-slot";
 import { PhoneSidebarChrome, type PhoneMoreActions } from "./sidebar/phone";
@@ -719,6 +725,7 @@ function FooterIconButton({
   icon,
   iconSizeAdjustment = 0,
   shortcutKeys,
+  disabled = false,
 }: {
   onPress: () => void;
   testID: string;
@@ -728,7 +735,9 @@ function FooterIconButton({
   iconSizeAdjustment?: number;
   shortcutKeys?: ReturnType<typeof useShortcutKeys>;
   buttonRef?: RefObject<View | null>;
+  disabled?: boolean;
 }) {
+  const accessibilityState = useMemo(() => ({ disabled }), [disabled]);
   return (
     <Tooltip delayDuration={300}>
       <TooltipTrigger asChild>
@@ -741,6 +750,8 @@ function FooterIconButton({
           accessible
           accessibilityLabel={label}
           accessibilityRole="button"
+          disabled={disabled}
+          accessibilityState={accessibilityState}
           onPress={onPress}
         >
           {({ hovered, pressed }) => (
@@ -844,7 +855,17 @@ export function SidebarFooter({
 }) {
   const newAgentKeys = useShortcutKeys("paseo/project.open");
   const settingsKeys = useShortcutKeys("paseo/settings.toggle");
-  const { footerInlineActions: inline, footerOverflowActions: overflow } = useLeadingRegionLayout();
+  const leading = useLeadingRegionLayout();
+  const { inSidebar: usageItemShown } = useUsageInSidebar();
+  const hostUpdate = useBatchHostUpdate();
+  const { inline, overflow } = hostUpdate.visible
+    ? resolveSidebarFooterLayout({
+        rowWidth: leading.footerRowWidth,
+        controlSize: leading.footerControlSize,
+        rowPadding: FOOTER_ROW_PADDING,
+        actions: sidebarFooterActions({ usageItemShown, hostUpdateShown: true }),
+      })
+    : { inline: leading.footerInlineActions, overflow: leading.footerOverflowActions };
   const isInline = (action: SidebarFooterAction) => inline.includes(action);
 
   // One line of icons: Add project, Usage (unless the Usage item above opens it), Hosts,
@@ -881,6 +902,15 @@ export function SidebarFooter({
               icon={builtinSidebarNavIcon("schedules")}
             />
           ) : null}
+          {isInline("update-hosts") ? (
+            <FooterIconButton
+              onPress={hostUpdate.onPress}
+              testID="sidebar-update-hosts"
+              label={hostUpdate.label}
+              icon={ArrowUpToLine}
+              disabled={hostUpdate.pending}
+            />
+          ) : null}
           <View style={styles.footerSpacer} />
           {isInline("help") ? <SidebarHelpMenu /> : null}
           {overflow.length > 0 ? (
@@ -893,6 +923,7 @@ export function SidebarFooter({
               onAddHost={handleAddHost}
               onManageHosts={handleManageHosts}
               onOpenHostSettings={handleOpenHostSettings}
+              hostUpdate={hostUpdate}
             />
           ) : null}
           {isInline("settings") ? (

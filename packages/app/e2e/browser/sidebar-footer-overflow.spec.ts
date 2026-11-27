@@ -1,7 +1,8 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, WebSocketRoute } from "@playwright/test";
 import { expect, test } from "../support/fixtures";
 import { addProjectFlow } from "../support/helpers/add-project-flow";
 import { gotoAppShell } from "../support/helpers/app";
+import { daemonWsRoutePattern } from "../support/helpers/daemon-port";
 import {
   chooseFooterOverflowAction,
   expectFooterLine,
@@ -38,6 +39,7 @@ const ALL_INLINE = [
   "sidebar-usage-icon",
   "sidebar-hosts-trigger",
   "sidebar-schedules",
+  "sidebar-update-hosts",
   "sidebar-help",
   "sidebar-settings",
 ];
@@ -63,7 +65,7 @@ test.describe("Sidebar footer on a touch screen", () => {
 
     await test.step("Help opens as a page of the overflow menu", async () => {
       await openFooterOverflow(page);
-      await expectFooterOverflowActions(page, ["Usage", "Schedules", "Help and support"]);
+      await expectFooterOverflowActions(page, ["Usage", "Schedules", "Update all hosts", "Help and support"]);
       await chooseFooterOverflowAction(page, "Help and support");
       await expect(page.getByRole("menuitem", { name: "What's new" })).toBeVisible();
       await expect(page.getByTestId("sidebar-help-menu")).toHaveCount(0);
@@ -75,9 +77,10 @@ test.describe("Sidebar footer on a touch screen", () => {
       await openFooterOverflow(page);
       await chooseFooterOverflowAction(page, "Usage");
       await expect(footerOverflowMenu(page)).toBeHidden();
-      await expect(page.getByTestId("usage-modal")).toBeVisible();
+      const usage = page.getByTestId("usage-modal").or(page.getByTestId("plugin-usage-modal"));
+      await expect(usage).toBeVisible();
       await page.keyboard.press("Escape");
-      await expect(page.getByTestId("usage-modal")).toBeHidden();
+      await expect(usage).toBeHidden();
     });
 
     await test.step("Add project and Settings shortcuts still work", async () => {
@@ -90,7 +93,8 @@ test.describe("Sidebar footer on a touch screen", () => {
     });
   });
 
-  test("the default sidebar width keeps all six actions inline", async ({ page }) => {
+  test("a wide sidebar keeps all seven actions inline", async ({ page }) => {
+    await seedDockedSidebarWidth(page, 340);
     await gotoAppShell(page);
     await expectFooterLine(page, { testIDs: ALL_INLINE, controlSize: TOUCH_CONTROL });
   });
@@ -109,6 +113,7 @@ test.describe("More sheet on a phone narrower than the footer line", () => {
       "Archived",
       "Schedules",
       "Add project",
+      "Update all hosts",
       "Help and support",
     ]);
     await expectFooterMenusInsideViewport(page);
@@ -160,3 +165,61 @@ async function expectInsideViewportWidth(page: Page, rows: Locator): Promise<voi
     expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
   }
 }
+
+test("host updates require confirmation and show a dismissible host-specific failure", async ({
+  page,
+}) => {
+  const failure = "The daemon could not install the package.";
+  const pendingReply = Promise.withResolvers<{ route: WebSocketRoute; requestId: string }>();
+  await page.routeWebSocket(daemonWsRoutePattern(), (browser) => {
+    const server = browser.connectToServer();
+    browser.onMessage((message) => {
+      const envelope: { type?: string; message?: { type?: string; requestId?: string } } =
+        JSON.parse(String(message));
+      const request = envelope.type === "session" ? envelope.message : undefined;
+      if (request?.type !== "daemon.update.request" || !request.requestId) {
+        server.send(message);
+        return;
+      }
+      pendingReply.resolve({ route: browser, requestId: request.requestId });
+    });
+  });
+  await gotoAppShell(page);
+  const update = page.getByTestId("sidebar-update-hosts");
+
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await update.click();
+  await expect(update).toBeEnabled();
+  await expect(page.getByTestId("sidebar-host-update-progress")).toBeHidden();
+
+  let confirmation = "";
+  page.once("dialog", (dialog) => {
+    confirmation = dialog.message();
+    return dialog.accept();
+  });
+  await update.click();
+  expect(confirmation).toContain("localhost");
+  await expect(page.getByTestId("sidebar-host-update-progress")).toBeVisible();
+  await expect(update).toBeDisabled();
+  const { route, requestId } = await pendingReply.promise;
+  route.send(
+    JSON.stringify({
+      type: "session",
+      message: {
+        type: "daemon.update.response",
+        payload: {
+          requestId,
+          success: false,
+          error: failure,
+          previousVersion: null,
+          newVersion: null,
+        },
+      },
+    }),
+  );
+  const result = page.getByTestId("sidebar-host-update-result");
+  await expect(result).toContainText(`localhost — ${failure}`);
+  await expect(update).toBeEnabled();
+  await result.getByRole("button", { name: "Dismiss" }).click();
+  await expect(result).toBeHidden();
+});
