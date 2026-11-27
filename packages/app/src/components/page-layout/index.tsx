@@ -33,6 +33,11 @@ interface PageLayoutProps {
   actions?: ReactNode;
   /** `wide` for pages that lay content out in a grid, such as a gallery. Defaults to a reading column. */
   width?: "default" | "wide";
+  /**
+   * The content fills the page below the header and scrolls on its own, with no desktop title.
+   * For a page that draws its own heading, such as a plugin's page.
+   */
+  fill?: boolean;
   children: ReactNode;
 }
 
@@ -50,6 +55,7 @@ export function PageLayout({
   descriptionTestID,
   actions,
   width = "default",
+  fill = false,
   children,
 }: PageLayoutProps) {
   const isCompact = useIsCompactFormFactor();
@@ -82,18 +88,24 @@ export function PageLayout({
       ) : (
         <MenuHeader borderless />
       )}
-      <PageScrollView
-        // Leave room for field borders and padding around the focused native input.
-        {...(Platform.OS === "android" ? { bottomOffset: SPACING[4] } : {})}
-        style={styles.scroll}
-        contentContainerStyle={scrollContentStyle}
-        testID={testID}
-      >
-        <View style={width === "wide" ? styles.contentWide : styles.content}>
-          {pageHeader}
+      {fill ? (
+        <View style={styles.fill} testID={testID}>
           {children}
         </View>
-      </PageScrollView>
+      ) : (
+        <PageScrollView
+          // Leave room for field borders and padding around the focused native input.
+          {...(Platform.OS === "android" ? { bottomOffset: SPACING[4] } : {})}
+          style={styles.scroll}
+          contentContainerStyle={scrollContentStyle}
+          testID={testID}
+        >
+          <View style={width === "wide" ? styles.contentWide : styles.content}>
+            {pageHeader}
+            {children}
+          </View>
+        </PageScrollView>
+      )}
     </View>
   );
 }
@@ -188,6 +200,10 @@ const styles = StyleSheet.create((theme) => ({
   },
   scroll: {
     flex: 1,
+  },
+  fill: {
+    flex: 1,
+    minHeight: 0,
   },
   content: {
     padding: theme.spacing[4],
