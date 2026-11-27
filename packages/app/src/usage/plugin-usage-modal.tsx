@@ -1,9 +1,5 @@
 import { AdaptiveModalSheet } from "@/components/adaptive-modal-sheet";
-import { PluginSurfaceView } from "@/plugins/surface-screen";
-import { USAGE_PLUGIN_ID, USAGE_PLUGIN_SCREEN_ID } from "./plugin-target";
-
-const IDENTITY = { kind: "surface", id: USAGE_PLUGIN_SCREEN_ID } as const;
-const NO_PARAMS = {};
+import { PluginUsageSurface } from "./plugin-usage-surface";
 const BODY_STYLE = { flex: 1 } as const;
 
 /**
@@ -33,13 +29,7 @@ export function PluginUsageModal({
       scrollable={false}
       bodyStyle={BODY_STYLE}
     >
-      <PluginSurfaceView
-        serverId={serverId}
-        pluginId={USAGE_PLUGIN_ID}
-        identity={IDENTITY}
-        params={NO_PARAMS}
-        focused={visible}
-      />
+      <PluginUsageSurface serverId={serverId} focused={visible} />
     </AdaptiveModalSheet>
   );
 }
