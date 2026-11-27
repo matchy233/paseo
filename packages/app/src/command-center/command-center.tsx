@@ -52,6 +52,7 @@ import {
 } from "@/components/ui/isolated-bottom-sheet-modal";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { isNative, isWeb } from "@/constants/platform";
+import { dialogBackdropStyle } from "@/components/ui/modal-backdrop";
 import { useAggregatedAgents, type AggregatedAgent } from "@/hooks/use-aggregated-agents";
 import { useProjects } from "@/hooks/use-projects";
 import { useTimeAgo } from "@/hooks/use-time-ago";
@@ -1151,7 +1152,10 @@ const styles = StyleSheet.create((theme) => ({
     alignItems: "center",
     paddingTop: theme.spacing[12],
   },
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0, 0, 0, 0.5)" },
+  backdrop: {
+    ...StyleSheet.absoluteFill,
+    ...dialogBackdropStyle(theme.colors.background, theme.colorScheme, isWeb),
+  },
   panel: {
     width: 640,
     height: 560,
