@@ -67,9 +67,10 @@ function useUsageSidebarItemState(): UsageSidebarItemState {
   const active = useRetainedPanelActive();
   const isAppVisible = useAppVisible();
   const host = useSidebarUsageHost();
+  const usesPlugin = useUsagePluginServerId(useActiveServerId()) !== null;
   const { reports, settled } = useUsageHostReports({
-    serverId: host.serverId,
-    shouldPoll: active && isAppVisible,
+    serverId: usesPlugin ? null : host.serverId,
+    shouldPoll: active && isAppVisible && !usesPlugin,
   });
   const { preferences } = useUsageDisplay(reports);
   const sources = useMemo(
@@ -77,8 +78,10 @@ function useUsageSidebarItemState(): UsageSidebarItemState {
     [preferences, reports, t],
   );
   return useMemo(
-    () => resolveUsageSidebarItem({ hostPending: host.pending, reportsSettled: settled, sources }),
-    [host.pending, settled, sources],
+    () => usesPlugin
+      ? { kind: "entry" }
+      : resolveUsageSidebarItem({ hostPending: host.pending, reportsSettled: settled, sources }),
+    [host.pending, settled, sources, usesPlugin],
   );
 }
 
