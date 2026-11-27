@@ -28,6 +28,7 @@ import { useUsageDisplay, type UsageDisplay } from "./display";
 import { useUsageInSidebar } from "./in-sidebar";
 import { hasHostChoice, type UsageHostSelection } from "./hosts";
 import type { UsageDisplayAs } from "./preferences";
+import { RedactedText } from "./redacted-text";
 import { UsageSourceIcon } from "./source-icon";
 import type { UsageReportEntry } from "./types";
 
@@ -233,10 +234,19 @@ function UsageSourceMenuItem({
     () => <UsageSourceIcon svg={entry.icon ?? null} size={14} />,
     [entry.icon],
   );
-  const description =
-    [entry.account.label, !on && entry.defaultEnabled === false ? inactiveLabel : null]
-      .filter(Boolean)
-      .join(" · ") || undefined;
+  const label = entry.account.label;
+  const inactive = !on && entry.defaultEnabled === false ? inactiveLabel : null;
+  const description = useMemo(
+    () =>
+      label || inactive ? (
+        <>
+          {label?.includes("@") ? <RedactedText key={label} value={label} /> : label}
+          {label && inactive ? " · " : null}
+          {inactive}
+        </>
+      ) : undefined,
+    [label, inactive],
+  );
   return (
     <DropdownMenuCheckboxItem
       leading={leading}
