@@ -1,6 +1,7 @@
 import { SidebarViewSlot } from "@/plugins/sidebar-view";
 import { useAddHost } from "@/hosts/add-host";
 import {
+  ArrowUpToLine,
   CircleGauge,
   FolderPlus,
   GitBranch,
@@ -63,6 +64,7 @@ import { SidebarNavRows, useVisibleSidebarNavItems } from "@/components/sidebar/
 import { SidebarFooterIconHighlight } from "@/components/sidebar/sidebar-footer-icon-highlight";
 import { SidebarHelpMenu } from "@/components/sidebar/sidebar-help-menu";
 import { SidebarFooterOverflowMenu } from "@/components/sidebar/sidebar-footer-overflow-menu";
+import { useBatchHostUpdate } from "@/components/sidebar/use-batch-host-update";
 import {
   resolveSidebarFooterLayout,
   SIDEBAR_FOOTER_ACTIONS,
@@ -320,6 +322,7 @@ function FooterIconButton({
   icon,
   iconSizeAdjustment = 0,
   shortcutKeys,
+  disabled = false,
 }: {
   onPress: () => void;
   testID: string;
@@ -329,7 +332,9 @@ function FooterIconButton({
   iconSizeAdjustment?: number;
   shortcutKeys?: ReturnType<typeof useShortcutKeys>;
   buttonRef?: RefObject<View | null>;
+  disabled?: boolean;
 }) {
+  const accessibilityState = useMemo(() => ({ disabled }), [disabled]);
   return (
     <Tooltip delayDuration={300}>
       <TooltipTrigger asChild>
@@ -342,6 +347,8 @@ function FooterIconButton({
           accessible
           accessibilityLabel={label}
           accessibilityRole="button"
+          disabled={disabled}
+          accessibilityState={accessibilityState}
           onPress={onPress}
         >
           {({ hovered, pressed }) => (
@@ -456,6 +463,8 @@ function SidebarFooter({
   const newAgentKeys = useShortcutKeys("new-agent");
   const settingsKeys = useShortcutKeys("toggle-settings");
   const isCompactLayout = useIsCompactFormFactor();
+  const hostUpdate = useBatchHostUpdate();
+  const showHostUpdate = hostUpdate.visible;
   const [rowWidth, setRowWidth] = useState(0);
   const handleRowLayout = useCallback((event: LayoutChangeEvent) => {
     setRowWidth(event.nativeEvent.layout.width);
@@ -466,14 +475,14 @@ function SidebarFooter({
         rowWidth,
         controlSize: TOOLBAR_CONTROL_SIZES[controlSizingForLayout(isCompactLayout)],
         rowPadding: FOOTER_ROW_PADDING,
-        actions: SIDEBAR_FOOTER_ACTIONS,
+        actions: SIDEBAR_FOOTER_ACTIONS.filter(
+          (action) => action !== "update-hosts" || showHostUpdate,
+        ),
       }),
-    [rowWidth, isCompactLayout],
+    [rowWidth, isCompactLayout, showHostUpdate],
   );
   const isInline = (action: SidebarFooterAction) => inline.includes(action);
 
-  // One line of icons: Add project, Usage, Hosts, then Help and Settings at the end. Actions that
-  // don't fit move behind a caret before Settings.
   return (
     <UsageSidebarRoot>
       <View style={styles.footerContainer} testID="sidebar-footer">
@@ -500,6 +509,15 @@ function SidebarFooter({
               onOpenHostSettings={handleOpenHostSettings}
             />
           ) : null}
+          {isInline("update-hosts") ? (
+            <FooterIconButton
+              onPress={hostUpdate.onPress}
+              testID="sidebar-update-hosts"
+              label={hostUpdate.label}
+              icon={ArrowUpToLine}
+              disabled={hostUpdate.pending}
+            />
+          ) : null}
           <View style={styles.footerSpacer} />
           {isInline("help") ? <SidebarHelpMenu /> : null}
           {overflow.length > 0 ? (
@@ -510,6 +528,7 @@ function SidebarFooter({
               onSettings={handleSettings}
               onAddHost={handleAddHost}
               onOpenHostSettings={handleOpenHostSettings}
+              hostUpdate={hostUpdate}
             />
           ) : null}
           {isInline("settings") ? (
