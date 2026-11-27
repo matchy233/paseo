@@ -28,6 +28,7 @@ import {
 import { resolveUsageReport, type UsageRefresh } from "./model";
 import { canPinBalance } from "./pinned";
 import { useReportRefresh } from "./queries";
+import { RedactedText } from "./redacted-text";
 import { UsageSourceIcon } from "./source-icon";
 import type { UsageBalance, UsageReport, UsageReportEntry, UsageWindow } from "./types";
 import { UsageWindowBar } from "./window-bar";
@@ -238,7 +239,7 @@ function UsageCardBody({
       {footer || showsFreshness ? (
         <View style={styles.footerRow}>
           <Text style={styles.footer} numberOfLines={1}>
-            {footer}
+            {footer?.includes("@") ? <RedactedText key={footer} value={footer} /> : footer}
           </Text>
           {showsFreshness ? (
             <UsageFreshness
