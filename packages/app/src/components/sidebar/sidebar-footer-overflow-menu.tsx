@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
+import ArrowUpToLine from "lucide-react-native/icons/arrow-up-to-line";
 import ChevronUp from "lucide-react-native/icons/chevron-up";
 import CircleGauge from "lucide-react-native/icons/circle-gauge";
 import CircleHelp from "lucide-react-native/icons/circle-question-mark";
@@ -27,17 +28,20 @@ import { orderHostsLocalFirst } from "@/types/host-connection";
 import { useOpenSidebarUsage } from "@/usage";
 import { SidebarFooterMenuTrigger } from "./sidebar-footer-menu-trigger";
 import { SidebarHelpMenuItems } from "./sidebar-help-menu";
+import type { useBatchHostUpdate } from "./use-batch-host-update";
 
 const mutedIconMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
 const ThemedFolderPlus = withUnistyles(FolderPlus);
 const ThemedCircleGauge = withUnistyles(CircleGauge);
 const ThemedServer = withUnistyles(Server);
+const ThemedUpdate = withUnistyles(ArrowUpToLine);
 const ThemedCircleHelp = withUnistyles(CircleHelp);
 const ThemedSettings = withUnistyles(Settings);
 const ThemedPlus = withUnistyles(Plus);
 const addProjectLeading = <ThemedFolderPlus size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
 const usageLeading = <ThemedCircleGauge size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
 const hostsLeading = <ThemedServer size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
+const hostUpdateLeading = <ThemedUpdate size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
 const helpLeading = <ThemedCircleHelp size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
 const settingsLeading = <ThemedSettings size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
 const addHostLeading = <ThemedPlus size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
@@ -53,6 +57,7 @@ export interface SidebarFooterOverflowMenuProps {
   onSettings: () => void;
   onAddHost: () => void;
   onOpenHostSettings: (serverId: string) => void;
+  hostUpdate: ReturnType<typeof useBatchHostUpdate>;
 }
 
 /**
@@ -67,6 +72,7 @@ export function SidebarFooterOverflowMenu({
   onSettings,
   onAddHost,
   onOpenHostSettings,
+  hostUpdate,
 }: SidebarFooterOverflowMenuProps): ReactElement {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -133,6 +139,18 @@ export function SidebarFooterOverflowMenu({
           >
             {labels.hosts}
           </DropdownMenuSubTrigger>
+        );
+      case "update-hosts":
+        return (
+          <DropdownMenuItem
+            key={action}
+            testID="sidebar-update-hosts"
+            leading={hostUpdateLeading}
+            disabled={hostUpdate.pending}
+            onSelect={hostUpdate.onPress}
+          >
+            {hostUpdate.label}
+          </DropdownMenuItem>
         );
       case "help":
         return (

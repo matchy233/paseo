@@ -1416,6 +1416,14 @@ export const en = {
       closeSidebar: "Close sidebar",
       moreActions: "More actions",
     },
+    hostUpdate: {
+      action: "Update all hosts",
+      confirmMessage:
+        "Update the hosts below to the latest daemon release? Each host restarts, including hosts already on that release.",
+      pending: "Updating hosts…",
+      updated: "Updated: {{hosts}}",
+      failed: "Some hosts could not be updated",
+    },
     footer: {
       usage: "Usage",
     },

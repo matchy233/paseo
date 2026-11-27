@@ -1,3 +1,5 @@
+import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
+
 interface UnconfirmedTerminalProcess {
   pid: number;
   role: string;
@@ -85,6 +87,21 @@ export async function updateDaemonFromSettings(
       { cause: error },
     );
   }
+}
+
+export function updateConnectedDaemon(serverId: string, client: DaemonClient, requestId: string) {
+  return updateDaemonFromSettings(serverId, {
+    updateDaemon: () => client.updateDaemon(requestId),
+    getStatus: async () => {
+      const status = await client.getDaemonStatus();
+      const serverInfo = client.getLastServerInfoMessage();
+      return {
+        ...status,
+        serverId: serverInfo?.serverId ?? "",
+        version: serverInfo?.version ?? null,
+      };
+    },
+  });
 }
 
 async function readSelectedWorker(serverId: string, deps: StatusReader): Promise<WorkerStatus> {
