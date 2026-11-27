@@ -1,5 +1,6 @@
 import { router } from "expo-router";
 import Archive from "lucide-react-native/icons/archive";
+import ArrowUpToLine from "lucide-react-native/icons/arrow-up-to-line";
 import CircleHelp from "lucide-react-native/icons/circle-question-mark";
 import Ellipsis from "lucide-react-native/icons/ellipsis";
 import FolderPlus from "lucide-react-native/icons/folder-plus";
@@ -36,6 +37,7 @@ import {
 } from "@/sidebar-nav";
 import { useKeyboardShortcutsStore } from "@/stores/keyboard-shortcuts-store";
 import { UsageMoreMenuItem, useOpenSidebarUsage, useUsageInSidebar } from "@/usage";
+import { useBatchHostUpdate } from "@/components/sidebar/use-batch-host-update";
 import { buildSchedulesRoute } from "@/utils/host-routes";
 
 /** What the More sheet's rows do. The sidebar owns these. */
@@ -59,6 +61,7 @@ const usageLeading = (
 );
 const addProjectLeading = <DensityIcon icon={FolderPlus} size="sm" color="foregroundMuted" />;
 const hostsLeading = <DensityIcon icon={Server} size="sm" color="foregroundMuted" />;
+const hostUpdateLeading = <DensityIcon icon={ArrowUpToLine} size="sm" color="foregroundMuted" />;
 const helpLeading = <DensityIcon icon={CircleHelp} size="sm" color="foregroundMuted" />;
 
 const HELP_PAGE_ID = "help";
@@ -87,6 +90,7 @@ export function PhoneMoreSheet({
   const [hostsOpen, setHostsOpen] = useState(false);
   const triggerRef = useRef<View | null>(null);
   const openUsage = useOpenSidebarUsage();
+  const hostUpdate = useBatchHostUpdate();
   const { inSidebar: usageInList } = useUsageInSidebar();
   const setCommandCenterOpen = useKeyboardShortcutsStore((state) => state.setCommandCenterOpen);
   const { closeSidebar, onAddProject, onAddHost, onManageHosts, onOpenHostSettings } = actions;
@@ -185,6 +189,16 @@ export function PhoneMoreSheet({
         >
           {hostsLabel}
         </DropdownMenuItem>
+        {hostUpdate.visible ? (
+          <DropdownMenuItem
+            testID="sidebar-update-hosts"
+            leading={hostUpdateLeading}
+            disabled={hostUpdate.pending}
+            onSelect={hostUpdate.onPress}
+          >
+            {hostUpdate.label}
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuSubTrigger id={HELP_PAGE_ID} testID="sidebar-help" leading={helpLeading}>
           {helpLabel}
         </DropdownMenuSubTrigger>

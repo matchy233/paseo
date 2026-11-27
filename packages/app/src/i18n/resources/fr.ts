@@ -1437,6 +1437,14 @@ export const fr: TranslationResources = {
       more: "Plus",
       moreActions: "Plus d’actions",
     },
+    hostUpdate: {
+      action: "Mettre à jour tous les hôtes",
+      confirmMessage:
+        "Mettre à jour les hôtes ci-dessous vers la dernière version du daemon ? Le daemon redémarrera sur chaque hôte, même s’il utilise déjà cette version.",
+      pending: "Mise à jour des hôtes…",
+      updated: "Hôtes mis à jour : {{hosts}}",
+      failed: "Impossible de mettre à jour certains hôtes",
+    },
     footer: {
       usage: "Utilisation",
     },

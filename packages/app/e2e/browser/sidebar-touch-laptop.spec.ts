@@ -35,6 +35,7 @@ test("a touchscreen laptop keeps sidebar actions visible with a fine primary poi
     "sidebar-usage-icon",
     "sidebar-hosts-trigger",
     "sidebar-schedules",
+    "sidebar-update-hosts",
     "sidebar-help",
     "sidebar-settings",
   ]);
