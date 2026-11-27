@@ -7,6 +7,7 @@ export const builtinPlugins = [
   "claude-usage-source",
   "codex-usage-source",
   "copilot-usage-source",
+  "cost-usage",
   "cursor-usage-source",
   "fx-provider",
   "goose-provider",
