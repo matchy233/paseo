@@ -1,0 +1,20 @@
+/**
+ * The plugin whose Usage page the sidebar's Usage entries open instead of the built-in modal.
+ * This fork points them at the Cost & usage plugin; with it not installed they open the modal.
+ */
+export const USAGE_PLUGIN_ID = "cost-usage";
+export const USAGE_PLUGIN_SCREEN_ID = "usage";
+
+export interface UsagePluginTarget {
+  serverId: string;
+}
+
+/** The host to open the plugin on: the one the user is on if it has the plugin, else the first. */
+export function resolveUsagePluginTarget(
+  installations: readonly UsagePluginTarget[],
+  activeServerId: string | null,
+): UsagePluginTarget | null {
+  const onActiveHost = installations.find((plugin) => plugin.serverId === activeServerId);
+  const target = onActiveHost ?? installations[0];
+  return target ? { serverId: target.serverId } : null;
+}
