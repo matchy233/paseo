@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import { Text, View, type LayoutChangeEvent, type PressableStateCallbackType } from "react-native";
@@ -14,11 +15,15 @@ import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import type { Theme } from "@/styles/theme";
 import { useRetainedPanelActive } from "@/components/retained-panel";
+import { pluginScreensHostKey, rememberPluginContributionHost } from "@/plugins/contribution-host";
+import { usePluginInstallations } from "@/plugins/registry";
+import { buildPluginSurfaceRoute } from "@/plugins/routes";
 import { useAppVisible } from "@/hooks/use-app-visible";
 import { builtinSidebarNavLabelKey } from "@/sidebar-nav/model";
 import { useUsageDisplay } from "./display";
 import { useUsageInSidebar } from "./in-sidebar";
-import { useUsageHostId } from "./hosts";
+import { useActiveServerId, useUsageHostId } from "./hosts";
+import { resolveUsagePluginTarget, USAGE_PLUGIN_ID, USAGE_PLUGIN_SCREEN_ID } from "./plugin-target";
 import { useUsageHostReports } from "./queries";
 import { UsageSourceIcon } from "./source-icon";
 import { UsageMeter } from "./meter";
@@ -54,12 +59,18 @@ export function useUsageSummary(): readonly PinnedUsageSource[] {
 /**
  * The sidebar footer's usage entry: each summary window's source icon and percent, and nothing
  * while no summary window has data, since the footer's Usage icon already opens Usage.
- * Pressing it opens the Usage modal.
+ * Pressing it opens Usage.
  */
-export function UsageSidebarItem({ sources }: { sources: readonly PinnedUsageSource[] }) {
+export function UsageSidebarItem({
+  sources,
+  onBeforeNavigate,
+}: {
+  sources: readonly PinnedUsageSource[];
+  onBeforeNavigate?: () => void;
+}) {
   const { t } = useTranslation();
   const label = t(builtinSidebarNavLabelKey("usage"));
-  const openUsage = useOpenSidebarUsage();
+  const openUsage = useOpenSidebarUsage(onBeforeNavigate);
   if (sources.length === 0) return null;
   return (
     <PinnedUsageTrigger
@@ -71,20 +82,40 @@ export function UsageSidebarItem({ sources }: { sources: readonly PinnedUsageSou
   );
 }
 
-const OpenSidebarUsageContext = createContext<(() => void) | null>(null);
+const OpenSidebarUsageContext = createContext<((onBeforeNavigate?: () => void) => void) | null>(
+  null,
+);
 
 /**
- * One owner for the footer icon and summary: both open the Usage modal over the current screen.
- * The modal mounts on first open and unmounts once it has finished closing, so its host's reports
- * load only while it is shown.
+ * One owner for the footer icon and summary. Both open the Usage plugin's page when a host has it
+ * installed, and otherwise the Usage modal over the current screen. The modal mounts on first open
+ * and unmounts once it has finished closing, so its host's reports load only while it is shown.
  */
 export function UsageSidebarRoot({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const openUsage = useCallback(() => {
-    setMounted(true);
-    setOpen(true);
-  }, []);
+  const installations = usePluginInstallations(USAGE_PLUGIN_ID);
+  const activeServerId = useActiveServerId();
+  const target = resolveUsagePluginTarget(installations, activeServerId);
+  const targetServerId = target?.serverId ?? null;
+  const openUsage = useCallback(
+    (onBeforeNavigate?: () => void) => {
+      if (targetServerId === null) {
+        setMounted(true);
+        setOpen(true);
+        return;
+      }
+      rememberPluginContributionHost(pluginScreensHostKey(USAGE_PLUGIN_ID), targetServerId);
+      onBeforeNavigate?.();
+      router.push(
+        buildPluginSurfaceRoute(targetServerId, USAGE_PLUGIN_ID, {
+          kind: "surface",
+          id: USAGE_PLUGIN_SCREEN_ID,
+        }),
+      );
+    },
+    [targetServerId],
+  );
   const closeUsage = useCallback(() => setOpen(false), []);
   const unmountUsage = useCallback(() => setMounted(false), []);
 
@@ -96,11 +127,14 @@ export function UsageSidebarRoot({ children }: { children: ReactNode }) {
   );
 }
 
-/** Both sidebar entry points send the same open command. */
-export function useOpenSidebarUsage(): () => void {
+/**
+ * Both sidebar entry points send the same open command. `onBeforeNavigate` runs just before the
+ * app leaves for the plugin's page, so a drawer sidebar can close first.
+ */
+export function useOpenSidebarUsage(onBeforeNavigate?: () => void): () => void {
   const openUsage = useContext(OpenSidebarUsageContext);
   if (!openUsage) throw new Error("Sidebar Usage must be inside UsageSidebarRoot.");
-  return openUsage;
+  return useCallback(() => openUsage(onBeforeNavigate), [openUsage, onBeforeNavigate]);
 }
 
 function pinnedUsageLabel(
