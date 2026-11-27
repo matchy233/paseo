@@ -5,7 +5,7 @@ import { View, type PressableStateCallbackType } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { DEFAULT_THEME_PREFERENCE, useAppSettings, type AppSettings } from "@/hooks/use-settings";
-import type { PluginThemeOption } from "@/plugins/themes";
+import { isSystemThemePair, type PluginThemeOption, type SystemThemePair } from "@/plugins/themes";
 import {
   THEME_OPTIONS,
   PLUGIN_THEME_PREFERENCE,
@@ -24,6 +24,7 @@ const PICKER_THEME_OPTIONS = [
 ];
 
 const PREVIEW_ASPECT_RATIO = 16 / 9;
+const BUILT_IN_SYSTEM_PAIR: SystemThemePair = { light: lightTheme, dark: darkTheme };
 
 /**
  * Every theme as a tile with a small preview drawn from its own tokens. Picking a tile applies
@@ -87,7 +88,7 @@ function BuiltInThemeTile({
       label={t(`settings.appearance.theme.options.${value}`)}
       selected={selected}
       onPress={handlePress}
-      previewTheme={option && "theme" in option ? option.theme : "system"}
+      previewTheme={option && "theme" in option ? option.theme : BUILT_IN_SYSTEM_PAIR}
     />
   );
 }
@@ -121,8 +122,8 @@ function ThemeTile({
   label: string;
   selected: boolean;
   onPress: () => void;
-  /** "system" follows the OS, so its preview shows both halves. */
-  previewTheme: Theme | "system";
+  /** A system pair follows the OS, so its preview shows both halves. */
+  previewTheme: Theme | SystemThemePair;
 }) {
   const accessibilityState = useMemo(() => ({ checked: selected }), [selected]);
   const tileStyle = useCallback(
@@ -144,8 +145,8 @@ function ThemeTile({
         aria-checked={selected}
       >
         <View style={styles.previewFrame}>
-          {previewTheme === "system" ? (
-            <SystemThemePreview />
+          {isSystemThemePair(previewTheme) ? (
+            <SystemThemePreview pair={previewTheme} />
           ) : (
             <ThemePreview theme={previewTheme} />
           )}
@@ -188,14 +189,14 @@ function ThemePreview({ theme }: { theme: Theme }) {
   );
 }
 
-/** "System" follows the OS: light on the left half, dark on the right. */
-function SystemThemePreview() {
+/** A theme that follows the OS: light on the left half, dark on the right. */
+function SystemThemePreview({ pair }: { pair: SystemThemePair }) {
   return (
     <View style={styles.preview}>
-      <ThemePreview theme={lightTheme} />
+      <ThemePreview theme={pair.light} />
       <View style={styles.systemDarkHalf}>
         <View style={styles.systemDarkOffset}>
-          <ThemePreview theme={darkTheme} />
+          <ThemePreview theme={pair.dark} />
         </View>
       </View>
     </View>
