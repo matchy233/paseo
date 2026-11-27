@@ -23,6 +23,8 @@ import { navigateToAgent } from "@/utils/navigate-to-agent";
 import { useArchiveAgent } from "@/hooks/use-archive-agent";
 import { HighlightedText } from "@/components/ui/highlighted-text";
 import { ArchivedBadge } from "@/components/archived-badge";
+import { dialogBackdropStyle } from "@/components/ui/modal-backdrop";
+import { isWeb } from "@/constants/platform";
 import { StatusBadge, type StatusBadgeVariant } from "@/components/ui/status-badge";
 import { findHighlightRanges } from "@/components/ui/highlighted-text-segments";
 
@@ -685,7 +687,7 @@ const styles = StyleSheet.create((theme) => ({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: "rgba(0,0,0,0.35)",
+    ...dialogBackdropStyle(theme.colors.background, theme.colorScheme, isWeb),
   },
   sheetContainer: {
     backgroundColor: theme.colors.surface2,

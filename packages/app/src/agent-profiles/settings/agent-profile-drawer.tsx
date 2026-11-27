@@ -7,6 +7,8 @@ import type { AgentProfile } from "@getpaseo/protocol/messages";
 import { TitlebarDragRegion } from "@/components/desktop/titlebar-drag-region";
 import { Button } from "@/components/ui/button";
 import { DismissBackdrop } from "@/components/ui/dismiss-backdrop";
+import { dialogBackdropStyle } from "@/components/ui/modal-backdrop";
+import { isWeb } from "@/constants/platform";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -428,8 +430,7 @@ const styles = StyleSheet.create((theme) => ({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: theme.colors.background,
-    opacity: theme.opacity[50],
+    ...dialogBackdropStyle(theme.colors.background, theme.colorScheme, isWeb),
   },
   drawer: {
     width: AGENT_PROFILE_DRAWER_WIDTH,
