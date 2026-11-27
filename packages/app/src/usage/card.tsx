@@ -271,6 +271,7 @@ function CardWindowBar({
   return (
     <UsageWindowBar
       window={window}
+      sourceId={entry.sourceId}
       retained={retained}
       forecastAt={forecastAt}
       displayAs={display.displayAs}
