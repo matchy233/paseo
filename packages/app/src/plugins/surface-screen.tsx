@@ -145,6 +145,55 @@ function PluginHostFilter({
   );
 }
 
+/**
+ * A plugin screen's content on its own: the plugin's component in its runtime and error boundary,
+ * or the loading or unavailable placeholder. The routed screen and the Usage modal share it.
+ */
+export function PluginSurfaceView({
+  serverId,
+  pluginId,
+  identity,
+  params,
+}: {
+  serverId: string;
+  pluginId: string;
+  identity: PluginSurfaceContributionIdentity | null;
+  params: PluginScreenParams;
+}) {
+  const plugin = useInstalledPlugin(serverId, pluginId);
+  const hosts = useHosts();
+  const client = useHostRuntimeClient(serverId);
+  const connectionStatus = useHostRuntimeConnectionStatus(serverId);
+  const catalogStatus = usePluginCatalogStatus(serverId);
+  const placeholderStatus = resolvePluginSurfacePlaceholder({ connectionStatus, catalogStatus });
+  const compact = useIsCompactFormFactor();
+  const { surface } = useMemo(
+    () => resolvePluginSurfaceContribution(plugin, identity),
+    [identity, plugin],
+  );
+  const hostLabel = hosts.find((host) => host.serverId === serverId)?.label ?? serverId;
+  const layout = useMemo(() => ({ compact, platform: resolvePluginPlatform() }), [compact]);
+  const host = useMemo(() => ({ id: serverId, label: hostLabel }), [hostLabel, serverId]);
+  if (!plugin || !surface || !client)
+    return <PluginSurfacePlaceholder status={placeholderStatus} />;
+  return (
+    <SurfaceErrorBoundary
+      key={`${serverId}/${pluginId}/${identity?.kind}/${identity?.id}`}
+      installation={plugin}
+      Surface={surface.Component}
+    >
+      <ThemedSurfaceRenderer
+        Surface={surface.Component}
+        plugin={plugin}
+        host={host}
+        layout={layout}
+        params={params}
+        uniProps={pluginThemeMapping}
+      />
+    </SurfaceErrorBoundary>
+  );
+}
+
 export function PluginSurfaceScreen() {
   const routeParams = useLocalSearchParams<{
     serverId?: string | string[];
@@ -166,16 +215,11 @@ export function PluginSurfaceScreen() {
   const plugin = useInstalledPlugin(serverId, pluginId);
   const installations = usePluginInstallations(pluginId);
   const hosts = useHosts();
-  const client = useHostRuntimeClient(serverId);
-  const connectionStatus = useHostRuntimeConnectionStatus(serverId);
-  const catalogStatus = usePluginCatalogStatus(serverId);
-  const placeholderStatus = resolvePluginSurfacePlaceholder({ connectionStatus, catalogStatus });
   const compact = useIsCompactFormFactor();
   const { sidebarItem, surface } = useMemo(
     () => resolvePluginSurfaceContribution(plugin, identity),
     [identity, plugin],
   );
-  const hostLabel = hosts.find((host) => host.serverId === serverId)?.label ?? serverId;
   // The hosts this contribution is installed on; the filter shows when there is a choice.
   const filterHosts = useMemo(() => {
     if (!identity) return [];
@@ -195,8 +239,6 @@ export function PluginSurfaceScreen() {
     if (router.canGoBack()) router.back();
     else router.replace(`/h/${encodeURIComponent(serverId)}`);
   }, [serverId]);
-  const layout = useMemo(() => ({ compact, platform: resolvePluginPlatform() }), [compact]);
-  const host = useMemo(() => ({ id: serverId, label: hostLabel }), [hostLabel, serverId]);
   const headerLeft = useMemo(
     () => (
       <>
@@ -257,24 +299,12 @@ export function PluginSurfaceScreen() {
         <ScreenHeader left={headerLeft} right={headerRight} />
       )}
       <View style={styles.body}>
-        {plugin && surface && client ? (
-          <SurfaceErrorBoundary
-            key={`${serverId}/${pluginId}/${identity?.kind}/${contributionId}`}
-            installation={plugin}
-            Surface={surface.Component}
-          >
-            <ThemedSurfaceRenderer
-              Surface={surface.Component}
-              plugin={plugin}
-              host={host}
-              layout={layout}
-              params={params}
-              uniProps={pluginThemeMapping}
-            />
-          </SurfaceErrorBoundary>
-        ) : (
-          <PluginSurfacePlaceholder status={placeholderStatus} />
-        )}
+        <PluginSurfaceView
+          serverId={serverId}
+          pluginId={pluginId}
+          identity={identity}
+          params={params}
+        />
       </View>
     </View>
   );
