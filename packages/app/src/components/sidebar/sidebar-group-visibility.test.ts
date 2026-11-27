@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { SidebarStateBucket } from "@/hooks/sidebar-workspaces-view-model";
 import type { ActiveWorkspaceSelection } from "@/stores/last-workspace-selection";
 import {
+  findOpenWorkspace,
   selectSidebarGroupVisibility,
   type SidebarGroupItem,
   type SidebarGroupVisibilityPolicy,
@@ -133,5 +134,23 @@ describe("selectSidebarGroupVisibility", () => {
     expect(result.leadingItem).toBeNull();
     expect(result.visibleItems).toEqual(items.slice(0, 7));
     expect(result.canToggle).toBe(true);
+  });
+});
+
+describe("findOpenWorkspace", () => {
+  it("returns the row the selection points at", () => {
+    const items = rows(["done", "done", "done"]);
+    expect(findOpenWorkspace(items, selectionFor(items[1]))).toBe(items[1]);
+  });
+
+  it("matches by server and workspace identity, not by workspace id alone", () => {
+    const items = [...rows(["done"], "host-a"), ...rows(["done"], "host-b")];
+    expect(findOpenWorkspace(items, selectionFor(items[1]))).toBe(items[1]);
+  });
+
+  it("returns null when nothing is selected or the selection is in another group", () => {
+    const items = rows(["done", "done"]);
+    expect(findOpenWorkspace(items, null)).toBeNull();
+    expect(findOpenWorkspace(items, { serverId, workspaceId: "elsewhere" })).toBeNull();
   });
 });
