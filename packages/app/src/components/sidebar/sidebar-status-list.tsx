@@ -70,6 +70,7 @@ import {
   SidebarSectionHeader,
 } from "@/components/sidebar/sidebar-section-header";
 import { SidebarShowMoreLink } from "@/components/sidebar/sidebar-group-link";
+import { AnimatedCollapse } from "@/components/sidebar/animated-collapse";
 import { SidebarGroupChevron, sidebarGroupStyles } from "@/components/sidebar/sidebar-group-header";
 import { WorkspacesSectionHeader } from "@/components/sidebar/workspaces-section-header";
 import {
@@ -489,9 +490,12 @@ function StatusGroupRows({
     items: group.rows,
     selection: activeWorkspaceSelection,
     expanded: workspacesExpanded,
-    collapsed,
+    collapsed: false,
     policy: STATUS_GROUP_VISIBILITY,
   });
+  const closedWorkspace = collapsed
+    ? selectCollapsedRow(group.rows, activeWorkspaceSelection)
+    : null;
 
   function renderWorkspaceRow(workspace: SidebarWorkspaceEntry) {
     return (
@@ -527,13 +531,23 @@ function StatusGroupRows({
           onExpand={groupReveal.expanding}
         />
       ) : null}
-      {!collapsed || leadingWorkspace ? (
+      {closedWorkspace ? (
         <View
           style={styles.statusWorkspaceListContainer}
           testID={`sidebar-status-group-rows-${group.key}`}
         >
-          {leadingWorkspace ? renderWorkspaceRow(leadingWorkspace) : null}
-          {visibleWorkspaces.map(renderWorkspaceRow)}
+          {renderWorkspaceRow(closedWorkspace)}
+        </View>
+      ) : null}
+      <AnimatedCollapse open={!collapsed}>
+        <View
+          style={styles.statusWorkspaceListContainer}
+          testID={collapsed ? undefined : `sidebar-status-group-rows-${group.key}`}
+        >
+          {leadingWorkspace && !closedWorkspace ? renderWorkspaceRow(leadingWorkspace) : null}
+          {visibleWorkspaces
+            .filter((workspace) => workspace.workspaceKey !== closedWorkspace?.workspaceKey)
+            .map(renderWorkspaceRow)}
           {canToggleWorkspaces ? (
             <SidebarShowMoreLink
               expanded={workspacesExpanded}
@@ -543,7 +557,7 @@ function StatusGroupRows({
             />
           ) : null}
         </View>
-      ) : null}
+      </AnimatedCollapse>
     </View>
   );
 }
