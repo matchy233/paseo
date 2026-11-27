@@ -48,13 +48,14 @@ export function useUsageSummary(): readonly PinnedUsageSource[] {
   const active = useRetainedPanelActive();
   const isAppVisible = useAppVisible();
   const { inSidebar } = useUsageInSidebar();
+  const usesPlugin = useUsagePluginServerId(useActiveServerId()) !== null;
   const serverId = useUsageHostId();
   const reports = useUsageHostReports({
-    serverId: inSidebar ? serverId : null,
-    shouldPoll: active && inSidebar && isAppVisible,
+    serverId: inSidebar && !usesPlugin ? serverId : null,
+    shouldPoll: active && inSidebar && isAppVisible && !usesPlugin,
   });
   const { preferences } = useUsageDisplay(reports);
-  return useMemo(() => resolvePinnedUsage(reports, preferences, t), [preferences, reports, t]);
+  return useMemo(() => usesPlugin ? [] : resolvePinnedUsage(reports, preferences, t), [preferences, reports, t, usesPlugin]);
 }
 
 /**
