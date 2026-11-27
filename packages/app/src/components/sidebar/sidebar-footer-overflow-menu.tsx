@@ -55,6 +55,8 @@ export interface SidebarFooterOverflowMenuProps {
   onSettings: () => void;
   onAddHost: () => void;
   onOpenHostSettings: (serverId: string) => void;
+  /** Runs just before an action leaves for another page, so a drawer sidebar can close first. */
+  onBeforeNavigate?: () => void;
 }
 
 /**
@@ -69,10 +71,11 @@ export function SidebarFooterOverflowMenu({
   onSettings,
   onAddHost,
   onOpenHostSettings,
+  onBeforeNavigate,
 }: SidebarFooterOverflowMenuProps): ReactElement {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const openUsage = useOpenSidebarUsage();
+  const openUsage = useOpenSidebarUsage(onBeforeNavigate);
   const newAgentKeys = useShortcutKeys("new-agent");
   const settingsKeys = useShortcutKeys("toggle-settings");
   const helpLabel = t("sidebar.help.trigger");
