@@ -70,6 +70,7 @@ class UndoWindow {
         variant: options.variant,
         layout: "action",
         durationMs: WORKSPACE_ARCHIVE_UNDO_WINDOW_MS,
+        dismissible: true,
         testID: "workspace-archived-toast",
         onDismiss: () => {
           // Replacing our own toast in place (for example to surface a partial failure) must not
