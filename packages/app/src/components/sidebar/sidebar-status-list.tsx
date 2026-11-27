@@ -1,3 +1,4 @@
+import { AnimatedCollapse } from "@/components/sidebar/animated-collapse";
 import { useWorkspaceRowPress } from "../../../modules/paseo-press-feedback";
 import { PressHighlight as Pressable } from "@/components/ui/press-highlight";
 import {
@@ -483,11 +484,11 @@ function StatusGroupRows({
   }
 
   return (
-    <View style={collapsed ? undefined : styles.statusGroupBlockExpanded}>
+    <View>
       <StatusGroupHeader group={group} collapsed={collapsed} />
-      {!collapsed ? (
+      <AnimatedCollapse open={!collapsed}>
         <View
-          style={styles.statusWorkspaceListContainer}
+          style={[styles.statusWorkspaceListContainer, styles.statusGroupBlockExpanded]}
           testID={`sidebar-status-group-rows-${group.key}`}
         >
           {leadingWorkspace ? renderWorkspaceRow(leadingWorkspace) : null}
@@ -501,7 +502,7 @@ function StatusGroupRows({
             />
           ) : null}
         </View>
-      ) : null}
+      </AnimatedCollapse>
     </View>
   );
 }
