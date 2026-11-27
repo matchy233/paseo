@@ -495,9 +495,7 @@ function SidebarFooter({
               shortcutKeys={newAgentKeys}
             />
           ) : null}
-          {isInline("usage") ? (
-            <SidebarUsageIcon label={labels.usage} onBeforeNavigate={onBeforeNavigate} />
-          ) : null}
+          {isInline("usage") ? <SidebarUsageIcon label={labels.usage} /> : null}
           {isInline("hosts") ? (
             <SidebarHostPicker
               label={labels.hosts}
@@ -515,7 +513,6 @@ function SidebarFooter({
               onSettings={handleSettings}
               onAddHost={handleAddHost}
               onOpenHostSettings={handleOpenHostSettings}
-              onBeforeNavigate={onBeforeNavigate}
             />
           ) : null}
           {isInline("settings") ? (
@@ -533,14 +530,8 @@ function SidebarFooter({
   );
 }
 
-function SidebarUsageIcon({
-  label,
-  onBeforeNavigate,
-}: {
-  label: string;
-  onBeforeNavigate?: () => void;
-}) {
-  const openUsage = useOpenSidebarUsage(onBeforeNavigate);
+function SidebarUsageIcon({ label }: { label: string }) {
+  const openUsage = useOpenSidebarUsage();
   return (
     <FooterIconButton
       onPress={openUsage}
@@ -576,11 +567,7 @@ function SidebarFooterRows({ onBeforeNavigate }: { onBeforeNavigate?: () => void
               onBeforeNavigate={onBeforeNavigate}
             />
           ) : (
-            <UsageSidebarItem
-              key={item.key}
-              sources={usageSummary}
-              onBeforeNavigate={onBeforeNavigate}
-            />
+            <UsageSidebarItem key={item.key} sources={usageSummary} />
           ),
         )}
       </View>
