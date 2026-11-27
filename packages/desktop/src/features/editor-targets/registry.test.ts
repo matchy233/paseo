@@ -13,6 +13,7 @@ import { pycharmTarget } from "./targets/pycharm.js";
 import { vscodeTarget } from "./targets/vscode.js";
 import { webstormTarget } from "./targets/webstorm.js";
 import { xcodeTarget } from "./targets/xcode.js";
+import { wincTarget } from "./targets/winc.js";
 import { zedTarget } from "./targets/zed.js";
 
 interface RecordedLaunch {
@@ -196,6 +197,22 @@ describe("editor target registry", () => {
         command: "/bin/code",
         args: ["/repo", "--goto", "/repo/src/app.ts:12:4"],
       },
+    ]);
+  });
+
+  it("opens Winc with a folder and a file:line:column location", async () => {
+    const runtime = new FakeEditorTargets();
+    runtime.installCommand("winc");
+
+    await wincTarget.launch({ workspacePath: "/repo" }, runtime);
+    await wincTarget.launch(
+      { workspacePath: "/repo", filePath: "/repo/src/app.ts", line: 7, column: 2 },
+      runtime,
+    );
+
+    expect(runtime.launches).toEqual([
+      { command: "/bin/winc", args: ["/repo"] },
+      { command: "/bin/winc", args: ["/repo", "/repo/src/app.ts:7:2"] },
     ]);
   });
 
