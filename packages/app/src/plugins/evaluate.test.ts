@@ -817,7 +817,7 @@ describe("evaluatePluginClientBundle", () => {
     expect(plugin.themes.map((theme) => [theme.id, theme.name])).toEqual([
       ["mocha", "Catppuccin Mocha"],
     ]);
-    expect(plugin.themes[0]?.colors.accent).toBe("#cba6f7");
+    expect(plugin.themes[0]).toMatchObject({ colors: { accent: "#cba6f7" } });
   });
 
   it("rejects a theme with a color that is not a hex value", () => {
