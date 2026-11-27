@@ -51,7 +51,7 @@ import {
 } from "@/runtime/host-runtime";
 import { ProviderList } from "@/provider-settings";
 import { openProviderSettings } from "@/navigation/settings-navigation";
-import { HostUsageSection, PluginUsagePanel } from "@/usage";
+import { HostUsageSection } from "@/usage";
 import { MetadataGenerationPage } from "@/screens/settings/metadata-generation-page";
 import { useSessionStore } from "@/stores/session-store";
 import { settingsStyles } from "@/styles/settings";
@@ -384,7 +384,6 @@ export function HostUsagePage({ serverId }: { serverId: string }) {
 
   return (
     <View>
-      <PluginUsagePanel serverId={serverId} />
       <HostUsageSection serverId={serverId} />
     </View>
   );
