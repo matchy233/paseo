@@ -18,6 +18,7 @@ import { ZoomableImage } from "@/components/zoomable-viewport/image";
 import type { ViewportSize } from "@/components/zoomable-viewport/geometry";
 import { useGlobalOverlayLayer } from "@/lib/overlay-root";
 import { WindowSafeArea } from "@/window-layout";
+import { MEDIA_BACKDROP_STYLE } from "@/components/ui/modal-backdrop";
 
 export type ImageLightboxSource =
   | { type: "attachment"; metadata: AttachmentMetadata }
@@ -166,7 +167,7 @@ const styles = StyleSheet.create((theme) => ({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: "rgba(0,0,0,0.9)",
+    ...MEDIA_BACKDROP_STYLE,
   },
   contentLayer: {
     position: "absolute",
