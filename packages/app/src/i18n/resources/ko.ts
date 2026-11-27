@@ -1421,6 +1421,14 @@ export const ko: TranslationResources = {
       more: "더 보기",
       moreActions: "추가 작업",
     },
+    hostUpdate: {
+      action: "모든 호스트 업데이트",
+      confirmMessage:
+        "아래 호스트를 최신 데몬 버전으로 업데이트할까요? 이미 최신 버전을 사용 중인 호스트를 포함해 각 호스트의 데몬이 다시 시작됩니다.",
+      pending: "호스트 업데이트 중…",
+      updated: "업데이트됨: {{hosts}}",
+      failed: "일부 호스트를 업데이트하지 못했습니다",
+    },
     footer: {
       usage: "사용량",
     },

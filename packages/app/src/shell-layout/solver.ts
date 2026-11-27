@@ -405,6 +405,7 @@ function resolveLeadingFooter(input: {
   });
   return {
     footerRowWidth,
+    footerControlSize,
     footerInlineActions: footerLayout.inline,
     footerOverflowActions: footerLayout.overflow,
   };

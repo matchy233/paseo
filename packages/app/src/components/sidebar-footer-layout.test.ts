@@ -20,14 +20,23 @@ function layout(rowWidth: number, controlSize: number) {
 }
 
 describe("sidebar footer layout", () => {
-  it("keeps every action inline at the default width with pointer sizing, and moves Usage and Help on touch", () => {
+  it("keeps every action inline at the default width with pointer sizing, and moves Usage, Update all hosts, and Help on touch", () => {
     expect(layout(DEFAULT_SIDEBAR_WIDTH, POINTER)).toEqual({
-      inline: ["add-project", "usage", "hosts", "schedules", "archived", "help", "settings"],
+      inline: [
+        "add-project",
+        "usage",
+        "hosts",
+        "schedules",
+        "archived",
+        "update-hosts",
+        "help",
+        "settings",
+      ],
       overflow: [],
     });
     expect(layout(DEFAULT_SIDEBAR_WIDTH, TOUCH)).toEqual({
       inline: ["add-project", "hosts", "schedules", "archived", "settings"],
-      overflow: ["usage", "help"],
+      overflow: ["usage", "update-hosts", "help"],
     });
     expect(
       resolveSidebarFooterLayout({
@@ -42,10 +51,10 @@ describe("sidebar footer layout", () => {
     });
   });
 
-  it("moves Usage and Help behind the caret at the minimum width with pointer sizing when Usage icon is shown", () => {
+  it("moves Usage, Update all hosts, and Help behind the caret at the minimum width with pointer sizing when Usage icon is shown", () => {
     expect(layout(MIN_SIDEBAR_WIDTH, POINTER)).toEqual({
       inline: ["add-project", "hosts", "schedules", "archived", "settings"],
-      overflow: ["usage", "help"],
+      overflow: ["usage", "update-hosts", "help"],
     });
     expect(
       resolveSidebarFooterLayout({
@@ -58,11 +67,11 @@ describe("sidebar footer layout", () => {
   });
 
   // The iPhone Duo report: the folded sidebar column is about the minimum width, and touch
-  // sizing makes seven 44pt buttons plus padding exceed 200pt (only 4 slots fit: 3 inline + caret).
-  it("moves Schedules, Archived, Usage, and Help behind the caret at the minimum width with touch sizing", () => {
+  // sizing makes eight 44pt buttons plus padding exceed 200pt (only 4 slots fit: 3 inline + caret).
+  it("moves Schedules, Archived, Usage, Update all hosts, and Help behind the caret at the minimum width with touch sizing", () => {
     expect(layout(MIN_SIDEBAR_WIDTH, TOUCH)).toEqual({
       inline: ["add-project", "hosts", "settings"],
-      overflow: ["usage", "schedules", "archived", "help"],
+      overflow: ["usage", "schedules", "archived", "update-hosts", "help"],
     });
   });
 
@@ -70,28 +79,37 @@ describe("sidebar footer layout", () => {
     // Three slots: two actions and the caret.
     expect(layout(3 * TOUCH + 2 * ROW_PADDING, TOUCH)).toEqual({
       inline: ["add-project", "settings"],
-      overflow: ["usage", "hosts", "schedules", "archived", "help"],
+      overflow: ["usage", "hosts", "schedules", "archived", "update-hosts", "help"],
     });
     // Two slots: Settings and the caret.
     expect(layout(2 * TOUCH + 2 * ROW_PADDING, TOUCH)).toEqual({
       inline: ["settings"],
-      overflow: ["add-project", "usage", "hosts", "schedules", "archived", "help"],
+      overflow: ["add-project", "usage", "hosts", "schedules", "archived", "update-hosts", "help"],
     });
   });
 
   it("puts everything behind the caret when only the caret fits", () => {
     expect(layout(TOUCH + 2 * ROW_PADDING - 10, TOUCH)).toEqual({
       inline: [],
-      overflow: ["add-project", "usage", "hosts", "schedules", "archived", "help", "settings"],
+      overflow: [
+        "add-project",
+        "usage",
+        "hosts",
+        "schedules",
+        "archived",
+        "update-hosts",
+        "help",
+        "settings",
+      ],
     });
   });
 
-  it("fits all seven actions exactly at their combined width", () => {
-    const exact = 7 * TOUCH + 2 * ROW_PADDING;
+  it("fits all eight actions exactly at their combined width", () => {
+    const exact = 8 * TOUCH + 2 * ROW_PADDING;
     expect(layout(exact, TOUCH).overflow).toEqual([]);
     // Browser layout rounds a little below the exact width.
     expect(layout(exact - 0.4, TOUCH).overflow).toEqual([]);
-    expect(layout(exact - 1, TOUCH).overflow).toEqual(["usage", "help"]);
+    expect(layout(exact - 1, TOUCH).overflow).toEqual(["update-hosts", "help"]);
   });
 
   it("only places the actions it is given", () => {
@@ -126,6 +144,8 @@ describe("sidebar footer actions", () => {
   });
 
   it("keeps the Usage icon when the sidebar Usage item is off", () => {
-    expect(sidebarFooterActions({ usageItemShown: false })).toEqual(SIDEBAR_FOOTER_ACTIONS);
+    expect(sidebarFooterActions({ usageItemShown: false, hostUpdateShown: true })).toEqual(
+      SIDEBAR_FOOTER_ACTIONS,
+    );
   });
 });

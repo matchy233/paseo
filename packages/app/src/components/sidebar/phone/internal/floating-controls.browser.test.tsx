@@ -16,6 +16,7 @@ import {
   FLOATING_CONTROL_SIZE,
 } from "@/components/ui/floating-control";
 import { iconButtonChromeHitSlop } from "@/components/ui/icon-button-chrome";
+import { ToastProvider } from "@/contexts/toast-context";
 import { CoreRegistriesProvider } from "@/core-actions/testing";
 import { APP_SETTINGS_KEY, DEFAULT_CLIENT_SETTINGS } from "@/hooks/use-settings";
 import { i18n } from "@/i18n/i18next";
@@ -71,16 +72,18 @@ function mountControls(props?: { bottomSafeArea?: number; scrimOverhang?: number
       <I18nextProvider i18n={i18n}>
         <QueryClientProvider client={queryClient}>
           <CoreRegistriesProvider>
-            <PortalProvider>
-              <UsageSidebarRoot>
-                <PhoneFloatingControls
-                  more={EMPTY_MORE_PLACE}
-                  actions={NOOP_ACTIONS}
-                  bottomSafeArea={props?.bottomSafeArea ?? 0}
-                  scrimOverhang={props?.scrimOverhang}
-                />
-              </UsageSidebarRoot>
-            </PortalProvider>
+            <ToastProvider>
+              <PortalProvider>
+                <UsageSidebarRoot>
+                  <PhoneFloatingControls
+                    more={EMPTY_MORE_PLACE}
+                    actions={NOOP_ACTIONS}
+                    bottomSafeArea={props?.bottomSafeArea ?? 0}
+                    scrimOverhang={props?.scrimOverhang}
+                  />
+                </UsageSidebarRoot>
+              </PortalProvider>
+            </ToastProvider>
           </CoreRegistriesProvider>
         </QueryClientProvider>
       </I18nextProvider>,
