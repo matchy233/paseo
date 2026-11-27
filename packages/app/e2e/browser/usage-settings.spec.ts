@@ -93,6 +93,11 @@ test.describe("usage settings", () => {
 
     const card = page.getByTestId("usage-card");
     await expect(card.getByText("Alpha plan", { exact: true })).toBeVisible({ timeout: 10_000 });
+    // The account email shows as redactedPlaceholder("dev@example.com") until it is pressed.
+    const hiddenEmail = card.getByText("bcz@x7f9r39.des", { exact: true });
+    await expect(hiddenEmail).toBeVisible();
+    await expect(card.getByText("dev@example.com", { exact: true })).toHaveCount(0);
+    await hiddenEmail.click();
     await expect(card.getByText("dev@example.com", { exact: true })).toBeVisible();
     await expect(card.getByText("Beta plan", { exact: true })).toBeVisible();
     await expect(card.getByText("70% used")).toBeVisible();
