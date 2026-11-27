@@ -5,13 +5,12 @@ export const SIDEBAR_FOOTER_ACTIONS = [
   "hosts",
   "schedules",
   "archived",
+  "update-hosts",
   "help",
   "settings",
 ] as const;
 
 export type SidebarFooterAction = (typeof SIDEBAR_FOOTER_ACTIONS)[number];
-
-const WITHOUT_USAGE = SIDEBAR_FOOTER_ACTIONS.filter((action) => action !== "usage");
 
 /**
  * The icon line's actions. While the sidebar Usage item is on it is the way to Usage, so the line
@@ -19,8 +18,13 @@ const WITHOUT_USAGE = SIDEBAR_FOOTER_ACTIONS.filter((action) => action !== "usag
  */
 export function sidebarFooterActions(input: {
   usageItemShown: boolean;
+  hostUpdateShown?: boolean;
 }): readonly SidebarFooterAction[] {
-  return input.usageItemShown ? WITHOUT_USAGE : SIDEBAR_FOOTER_ACTIONS;
+  return SIDEBAR_FOOTER_ACTIONS.filter(
+    (action) =>
+      (action !== "usage" || !input.usageItemShown) &&
+      (action !== "update-hosts" || input.hostUpdateShown),
+  );
 }
 
 /** The order actions keep their place in a row too narrow for all of them. */
@@ -31,6 +35,7 @@ const KEEP_ORDER: readonly SidebarFooterAction[] = [
   "schedules",
   "archived",
   "usage",
+  "update-hosts",
   "help",
 ];
 
