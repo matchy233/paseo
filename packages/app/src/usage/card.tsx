@@ -21,6 +21,7 @@ import type { UsageDisplay } from "./display";
 import { formatAgo, formatProviderUsageLabel, formatUsageAccountName } from "./format";
 import { resolveUsageReport, type UsageRefresh } from "./model";
 import { useReportRefresh } from "./queries";
+import { RedactedText } from "./redacted-text";
 import { UsageSourceIcon } from "./source-icon";
 import type { UsageReport, UsageReportEntry, UsageWindow } from "./types";
 import { UsageWindowBar } from "./window-bar";
@@ -196,7 +197,7 @@ function UsageCardBody({
       {footer || showsFreshnessInline ? (
         <View style={styles.footerRow}>
           <Text style={styles.footer} numberOfLines={1}>
-            {footer}
+            {footer?.includes("@") ? <RedactedText key={footer} value={footer} /> : footer}
           </Text>
           {showsFreshnessInline ? (
             <UsageFreshness
