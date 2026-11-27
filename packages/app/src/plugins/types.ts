@@ -6,6 +6,7 @@ import type {
   PluginAttachmentSourceContribution as SDKPluginAttachmentSourceContribution,
   PluginCleanup,
   PluginThemeContribution as SDKPluginThemeContribution,
+  PluginSystemThemeContribution as SDKPluginSystemThemeContribution,
 } from "@getpaseo/plugin";
 import type {
   PluginAgentPanelParams,
@@ -37,6 +38,7 @@ import type { ComponentType } from "react";
 type PluginFilePanelContribution = SDKPluginFilePanelContribution<PluginText>;
 type PluginAttachmentSourceContribution = SDKPluginAttachmentSourceContribution<PluginText>;
 type PluginThemeContribution = SDKPluginThemeContribution<PluginText>;
+type PluginSystemThemeContribution = SDKPluginSystemThemeContribution<PluginText>;
 type PluginCommandCenterItemContribution = SDKPluginCommandCenterItemContribution<PluginText>;
 type PluginClientSlashCommandContribution = SDKPluginClientSlashCommandContribution<PluginText>;
 type PluginComposerPillContribution = SDKPluginComposerPillContribution<PluginText>;
@@ -96,7 +98,7 @@ export interface EvaluatedPlugin {
   commandCenterItems: PluginCommandCenterItemContribution[];
   clientSlashCommands: PluginClientSlashCommandContribution[];
   attachmentSources: PluginAttachmentSourceContribution[];
-  themes: PluginThemeContribution[];
+  themes: (PluginThemeContribution | PluginSystemThemeContribution)[];
   timelineTransformers: PluginTimelineTransformerContribution[];
   timelineRenderers: PluginTimelineRendererContribution[];
   notificationOpenHandlers: PluginNotificationOpenHandler[];
@@ -134,6 +136,7 @@ export type {
   PluginScreenContribution,
   PluginSettingsScreenContribution,
   PluginThemeContribution,
+  PluginSystemThemeContribution,
   PluginTimelineRendererContribution,
   PluginTimelineTransformerContribution,
   PluginNotificationOpenHandler,

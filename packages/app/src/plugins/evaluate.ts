@@ -33,6 +33,7 @@ import type {
   PluginSidebarSection,
   PluginAttachmentSourceContribution,
   PluginThemeContribution,
+  PluginSystemThemeContribution,
   PluginCommandCenterItemContribution,
   PluginClientSlashCommandContribution,
   PluginSidebarContribution,
@@ -623,7 +624,7 @@ export function runPluginClientBundle(
         () => attachmentSourceIds.delete(normalizedId),
       );
     },
-    addTheme(contribution: PluginThemeContribution) {
+    addTheme(contribution: PluginThemeContribution | PluginSystemThemeContribution) {
       const normalizedId = requireId(contribution.id, "theme id");
       if (themeIds.has(normalizedId)) throw new Error(`Duplicate theme: ${normalizedId}`);
       const theme = parsePluginThemeContribution({ ...contribution, id: normalizedId });
