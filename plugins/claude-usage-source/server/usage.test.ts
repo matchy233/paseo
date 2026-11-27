@@ -1,7 +1,15 @@
 import { isDeepStrictEqual } from "node:util";
-import { mkdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import {
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  promises as fs,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, toNamespacedPath } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchUsage, discover } from "./usage.js";
 import { inputSchema, type UsageInput } from "../shared/input.js";
@@ -1212,6 +1220,73 @@ describe("global Claude login discovery", () => {
       fetchProfile,
     );
     expect(accounts.map((account) => account.key)).toEqual(["discovery-personal.org"]);
+  });
+
+  it.each([".claudette", ".claude."])(
+    "ignores a directory named %s even with valid credentials",
+    async (name) => {
+      // On Windows, a namespaced path preserves the trailing period in `.claude.`.
+      const fixtureHome = toNamespacedPath(home);
+      const directory = join(fixtureHome, name);
+      mkdirSync(directory);
+      try {
+        writeClaudeCredentials(directory, `discovery-ignored-${name}`);
+        const accounts = await discover(
+          { kind: "global" },
+          { home: fixtureHome, env: {}, platform: "linux" },
+          fetchProfile,
+        );
+        expect(accounts.map((account) => account.key)).toEqual([
+          "discovery-personal.org",
+          "discovery-work.org",
+        ]);
+      } finally {
+        rmSync(directory, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it("skips probing a settings file and a dangling link for credentials", async () => {
+    const settings = join(home, ".claude.json");
+    writeFileSync(settings, "{}");
+    const missingDirectory = join(home, "removed-login");
+    const danglingLink = join(home, ".claude.dangling");
+    mkdirSync(missingDirectory);
+    symlinkSync(missingDirectory, danglingLink, "junction");
+    rmSync(missingDirectory, { recursive: true });
+    const realpath = vi.spyOn(fs, "realpath");
+    try {
+      const accounts = await discover(
+        { kind: "global" },
+        { home, env: {}, platform: "linux" },
+        fetchProfile,
+      );
+      expect(accounts.map((account) => account.key)).toEqual([
+        "discovery-personal.org",
+        "discovery-work.org",
+      ]);
+      expect(realpath).not.toHaveBeenCalledWith(settings);
+      expect(realpath).not.toHaveBeenCalledWith(danglingLink);
+    } finally {
+      realpath.mockRestore();
+    }
+  });
+
+  it("discovers a named link to a login directory", async () => {
+    const directory = join(home, "linked-login");
+    mkdirSync(directory);
+    writeClaudeCredentials(directory, "discovery-linked");
+    symlinkSync(directory, join(home, ".claude.link"), "junction");
+    const accounts = await discover(
+      { kind: "global" },
+      { home, env: {}, platform: "linux" },
+      fetchProfile,
+    );
+    expect(accounts.map((account) => account.key)).toEqual([
+      "discovery-personal.org",
+      "discovery-linked.org",
+      "discovery-work.org",
+    ]);
   });
 
   it("keeps one entry when different directory credentials identify the same account", async () => {
