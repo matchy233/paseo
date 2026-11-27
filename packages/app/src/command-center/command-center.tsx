@@ -79,7 +79,7 @@ import { SearchField } from "@/components/ui/search-field";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { isNative, isWeb } from "@/constants/platform";
 import { usesCompactBottomSheet } from "@/constants/presentation";
-import { dialogBackdropStyle } from "@/components/ui/modal-backdrop";
+import { dialogBackdropStyle, dialogCardStyle } from "@/components/ui/modal-backdrop";
 import { useAggregatedAgents, type AggregatedAgent } from "@/hooks/use-aggregated-agents";
 import { useProjects } from "@/hooks/use-projects";
 import { useTimeAgo } from "@/hooks/use-time-ago";
@@ -2323,11 +2323,10 @@ const styles = StyleSheet.create((theme) => ({
     maxWidth: "92%",
     maxHeight: "80%",
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    ...dialogCardStyle(theme.colorScheme),
     borderRadius: theme.borderRadius.lg,
     overflow: "hidden",
     backgroundColor: theme.colors.surface0,
-    ...theme.shadow.lg,
   },
   header: {
     paddingHorizontal: theme.spacing[4],
