@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { mkdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1143,6 +1143,95 @@ function tokenLookup(accessToken: string) {
   return { claudeHome: directory, home: directory, env: {} };
 }
 
+describe("global Claude login discovery", () => {
+  let home: string;
+  let personal: string;
+  let work: string;
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), "claude-global-logins-"));
+    personal = join(home, ".claude");
+    work = join(home, ".claude.work");
+    mkdirSync(personal);
+    mkdirSync(work);
+    writeClaudeCredentials(personal, "discovery-personal");
+    writeClaudeCredentials(work, "discovery-work");
+  });
+
+  afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+  const fetchProfile: typeof fetch = async (_url, init) => {
+    const uuid = new Headers(init?.headers).get("Authorization")?.replace("Bearer ", "");
+    return jsonResponse({
+      account: { uuid, email: `${uuid}@example.test` },
+      organization: { uuid: "org" },
+    });
+  };
+
+  it("discovers the default login and a named login", async () => {
+    const accounts = await discover(
+      { kind: "global" },
+      { home, env: {}, platform: "linux" },
+      fetchProfile,
+    );
+    expect(accounts).toMatchObject([
+      {
+        key: "discovery-personal.org",
+        label: "discovery-personal@example.test",
+        input: credentialInput(personal),
+      },
+      {
+        key: "discovery-work.org",
+        label: "discovery-work@example.test",
+        input: credentialInput(work),
+      },
+    ]);
+  });
+
+  it("discovers a configured named login once, even with another path to it", async () => {
+    writeClaudeCredentials(personal, "alias-discovery-personal-token");
+    writeClaudeCredentials(work, "alias-discovery-work-token");
+    symlinkSync(work, join(home, ".claude.alias"), "junction");
+    const accounts = await discover(
+      { kind: "global" },
+      { home, env: { CLAUDE_CONFIG_DIR: `${work}/.` }, platform: "linux" },
+      async () => new Response(null, { status: 401 }),
+    );
+    expect(accounts.map((account) => account.input)).toEqual([
+      credentialInput(work),
+      credentialInput(personal),
+    ]);
+  });
+
+  it("skips named directories without usable credentials", async () => {
+    mkdirSync(join(home, ".claude.empty"));
+    writeClaudeCredentials(work, "");
+    const accounts = await discover(
+      { kind: "global" },
+      { home, env: {}, platform: "linux" },
+      fetchProfile,
+    );
+    expect(accounts.map((account) => account.key)).toEqual(["discovery-personal.org"]);
+  });
+
+  it("keeps one entry when different directory credentials identify the same account", async () => {
+    writeClaudeCredentials(personal, "shared-discovery-personal-token");
+    writeClaudeCredentials(work, "shared-discovery-work-token");
+    const accounts = await discover(
+      { kind: "global" },
+      { home, env: {}, platform: "linux" },
+      async () =>
+        jsonResponse({
+          account: { uuid: "shared-discovery-account" },
+          organization: { uuid: "org" },
+        }),
+    );
+    expect(accounts).toMatchObject([
+      { key: "shared-discovery-account.org", input: credentialInput(personal) },
+    ]);
+  });
+});
+
 it("discovers a Pi OAuth login independently of the CLI login", async () => {
   const { mkdir, mkdtemp, writeFile, rm } = await import("node:fs/promises");
   const directory = await mkdtemp(join(tmpdir(), "usage-pi-discovery-"));
@@ -1515,6 +1604,9 @@ it("session discovery reads only its Claude home and excludes foreign sessions",
   const home = mkdtempSync(join(tmpdir(), "claude-session-scope-"));
   try {
     writeClaudeCredentials(home, "scoped-unique-token");
+    const otherHome = join(home, ".claude.other");
+    mkdirSync(otherHome);
+    writeClaudeCredentials(otherHome, "session-other-token");
     const scope = {
       kind: "session" as const,
       provider: "claude",
