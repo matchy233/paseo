@@ -1160,7 +1160,9 @@ subscription cleanup belongs in the plugin's contribution cleanup when it outliv
 same semantic builders as the built-in themes, so plugins do not depend on the complete app token
 contract. Unistyles needs every theme name at `StyleSheet.configure` time, so
 `packages/app/src/styles/theme.ts` reserves one light and one dark plugin slot. The appearance
-provider rewrites the matching slot when the selection changes. See [unistyles.md](unistyles.md)
+provider rewrites the matching slot when the selection changes. A `"system"` theme carries both
+palettes; the provider reads the OS scheme itself and writes the matching one, because Unistyles'
+adaptive mode only switches between the built-in `light` and `dark` names. See [unistyles.md](unistyles.md)
 for the runtime-patching rules the appearance settings share.
 
 `addTheme` is a client registration and belongs in `index.client.tsx`. A client that predates it
