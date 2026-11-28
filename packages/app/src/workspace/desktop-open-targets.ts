@@ -100,13 +100,13 @@ function listInput(input: { isRemote: boolean; workspacePath: string }) {
  */
 export function useDesktopOpenTargets(input: {
   isLocalExecution: boolean;
-  /** The workspace is on another machine and will open over this SSH destination. */
-  sshHost?: string | null;
   workspacePath?: string;
 }) {
   const hasBridge = hasDesktopOpenTargetsBridge();
-  const isRemote = !input.isLocalExecution && Boolean(input.sshHost);
-  const canListTargets = hasBridge && (input.isLocalExecution || isRemote);
+  // Remote workspaces list SSH-capable editors even before the host has an SSH destination,
+  // so the Open button can offer to set one.
+  const isRemote = !input.isLocalExecution;
+  const canListTargets = hasBridge;
   const workspacePath = input.workspacePath?.trim() ?? "";
   const query = useQuery({
     queryKey: ["desktop-open-targets", workspacePath, isRemote],
