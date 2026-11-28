@@ -1427,6 +1427,13 @@ export const ko: TranslationResources = {
       pending: "호스트 업데이트 중…",
       updated: "업데이트됨: {{hosts}}",
       failed: "일부 호스트를 업데이트하지 못했습니다",
+      // FORK(desktop-remote-update)
+      desktopConfirmMessage:
+        "아래 호스트의 Paseo Desktop을 {{version}}(으)로 업데이트할까요? 각 머신에서 종료된 뒤 다시 시작됩니다.",
+      desktopNotRunning: "해당 머신에서 Paseo Desktop이 열려 있지 않습니다.",
+      desktopUpToDate: "해당 머신의 Paseo Desktop이 릴리스 채널에서 업데이트를 찾지 못했습니다.",
+      desktopFailed: "Paseo Desktop이 업데이트를 시작하지 못했습니다.",
+      desktopTimedOut: "Paseo Desktop이 새 버전으로 다시 연결되지 않았습니다.",
     },
     footer: {
       usage: "사용량",

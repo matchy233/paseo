@@ -1411,6 +1411,13 @@ export const zhCN: TranslationResources = {
       pending: "正在更新主机…",
       updated: "已更新：{{hosts}}",
       failed: "部分主机更新失败",
+      // FORK(desktop-remote-update)
+      desktopConfirmMessage:
+        "将以下主机上的 Paseo Desktop 更新到 {{version}}？它会在那些机器上关闭并重启。",
+      desktopNotRunning: "那台机器上没有打开 Paseo Desktop。",
+      desktopUpToDate: "那台机器上的 Paseo Desktop 在它的发布通道上没有找到更新。",
+      desktopFailed: "Paseo Desktop 无法开始更新。",
+      desktopTimedOut: "Paseo Desktop 没有以新版本重新连上。",
     },
     footer: {
       usage: "使用情况",

@@ -1424,6 +1424,13 @@ export const ar: TranslationResources = {
       pending: "جارٍ تحديث المضيفين…",
       updated: "تم التحديث: {{hosts}}",
       failed: "تعذّر تحديث بعض المضيفين",
+      // FORK(desktop-remote-update)
+      desktopConfirmMessage:
+        "هل تريد تحديث Paseo Desktop لدى هؤلاء المضيفين إلى {{version}}؟ سيُغلق ويُعاد تشغيله على تلك الأجهزة.",
+      desktopNotRunning: "Paseo Desktop غير مفتوح على ذلك الجهاز.",
+      desktopUpToDate: "لم يجد Paseo Desktop على ذلك الجهاز أي تحديث في قناة الإصدار الخاصة به.",
+      desktopFailed: "تعذّر على Paseo Desktop بدء التحديث.",
+      desktopTimedOut: "لم يعد Paseo Desktop بإصدار جديد.",
     },
     footer: {
       usage: "الاستخدام",

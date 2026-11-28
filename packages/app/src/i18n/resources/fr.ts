@@ -1450,6 +1450,14 @@ export const fr: TranslationResources = {
       pending: "Mise à jour des hôtes…",
       updated: "Hôtes mis à jour : {{hosts}}",
       failed: "Impossible de mettre à jour certains hôtes",
+      // FORK(desktop-remote-update)
+      desktopConfirmMessage:
+        "Mettre à jour Paseo Desktop sur ces hôtes vers {{version}} ? Il se ferme puis redémarre sur ces machines.",
+      desktopNotRunning: "Paseo Desktop n'est pas ouvert sur cette machine.",
+      desktopUpToDate:
+        "Paseo Desktop sur cette machine n'a trouvé aucune mise à jour sur son canal de publication.",
+      desktopFailed: "Paseo Desktop n'a pas pu lancer sa mise à jour.",
+      desktopTimedOut: "Paseo Desktop n'est pas revenu avec une nouvelle version.",
     },
     footer: {
       usage: "Utilisation",
