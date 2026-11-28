@@ -61,6 +61,7 @@ import {
 import { createExternalUrlOpener } from "./features/opener.js";
 import { createBrowserCaptureService } from "./features/browser-capture.js";
 import { registerEditorTargetHandlers } from "./features/editor-targets/ipc.js";
+import { registerSshHostHandlers } from "./features/ssh-hosts/ipc.js";
 import { resolveAppIconPath } from "./features/stamped-icon.js";
 import { setupApplicationMenu } from "./features/menu.js";
 import {
@@ -1257,6 +1258,7 @@ async function bootstrap(): Promise<void> {
     externalProtocolPolicy.resetAllowedProtocols(),
   );
   registerEditorTargetHandlers();
+  registerSshHostHandlers();
   registerBrowserAutomationIpc();
   browserProxy.registerIpc();
 
