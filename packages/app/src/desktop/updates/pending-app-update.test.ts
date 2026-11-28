@@ -22,4 +22,6 @@ test("this app counts as outdated only while a fork release is available to inst
   expect(resolvePendingAppUpdate("installing", check)).toBeNull();
   expect(resolvePendingAppUpdate("available", { ...check, latestVersion: null })).toBeNull();
   expect(resolvePendingAppUpdate("idle", null)).toBeNull();
+  expect(resolvePendingAppUpdate("available", null)).toBeNull();
+  expect(resolvePendingAppUpdate("available", { ...check, latestVersion: "" })).toBeNull();
 });
