@@ -1419,9 +1419,11 @@ export const ar: TranslationResources = {
       moreActions: "المزيد من الإجراءات",
     },
     hostUpdate: {
-      action: "تحديث جميع المضيفين",
+      action_one: "تحديث مضيف واحد ({{count}})",
+      action_other: "تحديث {{count}} من المضيفين",
       confirmMessage:
-        "هل تريد تحديث المضيفين أدناه إلى أحدث إصدار من خدمة Paseo؟ ستُعاد تشغيل الخدمة على كل مضيف، بما في ذلك المضيفون الذين لديهم أحدث إصدار بالفعل.",
+        "هل تريد تحديث الخادم الخفي لدى هؤلاء المضيفين إلى {{version}}؟ سيُعاد تشغيله على كل مضيف.",
+      hostVersion: "{{host}}: {{current}} → {{latest}}",
       pending: "جارٍ تحديث المضيفين…",
       updated: "تم التحديث: {{hosts}}",
       failed: "تعذّر تحديث بعض المضيفين",
