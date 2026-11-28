@@ -8704,6 +8704,46 @@ test("does not reject a request for an invalid correlated progress event", async
   });
 });
 
+// FORK(desktop-remote-update)
+test("correlates the desktop app update response with its request", async () => {
+  const mock = createMockTransport();
+  const client = new DaemonClient({
+    url: "ws://test",
+    clientId: "clsk_unit_test",
+    logger: noopLogger,
+    reconnect: { enabled: false },
+    transportFactory: () => mock.transport,
+  });
+  clients.push(client);
+
+  const connectPromise = client.connect();
+  mock.triggerOpen({ features: { desktopAppUpdate: true } });
+  await connectPromise;
+
+  const response = client.requestDesktopAppUpdate();
+  const request = parseSentFrame(mock.sent.at(-1));
+  expect(request).toEqual({
+    type: "daemon.desktop_app.update.request",
+    requestId: expect.any(String),
+  });
+
+  const payload = {
+    requestId: request.requestId,
+    status: "accepted",
+    targetVersion: "0.18.1-matchy.4",
+    error: null,
+  };
+  mock.triggerMessage(
+    wrapSessionMessage({
+      type: "daemon.desktop_app.update.response",
+      payload: { ...payload, requestId: "another-update" },
+    }),
+  );
+  mock.triggerMessage(wrapSessionMessage({ type: "daemon.desktop_app.update.response", payload }));
+
+  await expect(response).resolves.toEqual(payload);
+});
+
 test("sends subscribe/unsubscribe terminals messages", async () => {
   const logger = createMockLogger();
   const mock = createMockTransport();
