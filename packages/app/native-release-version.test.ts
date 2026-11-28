@@ -23,6 +23,15 @@ describe("native release version", () => {
     });
   });
 
+  // FORK(matchy-version)
+  it("uses the stable core for a fork desktop version", () => {
+    expect(getNativeReleaseVersion("0.18.1-matchy.10")).toEqual({
+      appVersion: "0.18.1",
+      androidVersionCode: 18001,
+      iosBuildNumber: "18001999",
+    });
+  });
+
   it("rejects beta numbers that consume the stable iOS build slot", () => {
     expect(() => getNativeReleaseVersion("0.2.6-beta.999")).toThrow(
       "iOS beta number must be between 1 and 998",
