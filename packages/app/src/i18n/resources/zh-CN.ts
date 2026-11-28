@@ -1397,9 +1397,10 @@ export const zhCN: TranslationResources = {
       moreActions: "更多操作",
     },
     hostUpdate: {
-      action: "更新所有主机",
-      confirmMessage:
-        "将以下主机更新到最新的 daemon 版本？每台主机都会重启 daemon，包括已经是最新版的主机。",
+      action_one: "更新 {{count}} 台主机",
+      action_other: "更新 {{count}} 台主机",
+      confirmMessage: "将以下主机的 daemon 更新到 {{version}}？每台主机都会重启 daemon。",
+      hostVersion: "{{host}}: {{current}} → {{latest}}",
       pending: "正在更新主机…",
       updated: "已更新：{{hosts}}",
       failed: "部分主机更新失败",

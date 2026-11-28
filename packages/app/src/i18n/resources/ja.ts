@@ -1419,9 +1419,11 @@ export const ja: TranslationResources = {
       moreActions: "その他のアクション",
     },
     hostUpdate: {
-      action: "すべてのホストを更新",
+      action_one: "{{count}} 台のホストを更新",
+      action_other: "{{count}} 台のホストを更新",
       confirmMessage:
-        "以下のホストを最新のデーモンに更新しますか？すでに最新版を使っているホストも含め、各ホストでデーモンが再起動します。",
+        "以下のホストのデーモンを {{version}} に更新しますか？各ホストでデーモンが再起動します。",
+      hostVersion: "{{host}}: {{current}} → {{latest}}",
       pending: "ホストを更新中…",
       updated: "更新済み：{{hosts}}",
       failed: "一部のホストを更新できませんでした",
