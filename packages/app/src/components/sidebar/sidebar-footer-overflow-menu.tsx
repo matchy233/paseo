@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
-import ArrowUpToLine from "lucide-react-native/icons/arrow-up-to-line";
 import ChevronUp from "lucide-react-native/icons/chevron-up";
+import CircleArrowUp from "lucide-react-native/icons/circle-arrow-up";
 import CircleGauge from "lucide-react-native/icons/circle-gauge";
 import CircleHelp from "lucide-react-native/icons/circle-question-mark";
 import FolderPlus from "lucide-react-native/icons/folder-plus";
@@ -34,7 +34,8 @@ const mutedIconMapping = (theme: Theme) => ({ color: theme.colors.foregroundMute
 const ThemedFolderPlus = withUnistyles(FolderPlus);
 const ThemedCircleGauge = withUnistyles(CircleGauge);
 const ThemedServer = withUnistyles(Server);
-const ThemedUpdate = withUnistyles(ArrowUpToLine);
+// FORK(host-update-indicator): same glyph as the footer button
+const ThemedUpdate = withUnistyles(CircleArrowUp);
 const ThemedCircleHelp = withUnistyles(CircleHelp);
 const ThemedSettings = withUnistyles(Settings);
 const ThemedPlus = withUnistyles(Plus);
