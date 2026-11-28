@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { SessionInboundMessage, SessionOutboundMessage } from "../../messages.js";
+import type { SessionDelivery } from "../owned-subscriptions/index.js";
 
 type ExecuteRequest = Extract<
   SessionOutboundMessage,
@@ -9,6 +10,11 @@ type ExecuteResponsePayload = Extract<
   SessionInboundMessage,
   { type: "desktop.app_updater.execute.response" }
 >["payload"];
+type RegisterRequest = Extract<
+  SessionInboundMessage,
+  { type: "desktop.app_updater.register.request" }
+>;
+type UpdateRequest = Extract<SessionInboundMessage, { type: "daemon.desktop_app.update.request" }>;
 
 export interface DesktopAppUpdateResult {
   status: string;
@@ -69,3 +75,39 @@ export class DesktopAppUpdateBroker {
 }
 
 export const desktopAppUpdateBroker = new DesktopAppUpdateBroker();
+
+export function registerDesktopAppUpdater({
+  request,
+  delivery,
+  emit,
+  broker = desktopAppUpdateBroker,
+}: {
+  request: RegisterRequest;
+  delivery: Pick<SessionDelivery, "begin">;
+  emit(message: SessionOutboundMessage): void;
+  broker?: DesktopAppUpdateBroker;
+}): void {
+  let unregister: (() => void) | undefined;
+  const owner = delivery.begin("desktop-app-updater", undefined, () => unregister?.());
+  unregister = broker.register({ id: owner.id, send: (message) => owner.emit(message) });
+  emit({
+    type: "desktop.app_updater.register.response",
+    payload: { requestId: request.requestId, subscriptionId: owner.responseId },
+  });
+}
+
+export async function handleDesktopAppUpdateRequest({
+  request,
+  emit,
+  broker = desktopAppUpdateBroker,
+}: {
+  request: UpdateRequest;
+  emit(message: SessionOutboundMessage): void;
+  broker?: DesktopAppUpdateBroker;
+}): Promise<void> {
+  const result = await broker.requestUpdate();
+  emit({
+    type: "daemon.desktop_app.update.response",
+    payload: { requestId: request.requestId, ...result },
+  });
+}
