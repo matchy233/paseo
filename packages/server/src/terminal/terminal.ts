@@ -710,7 +710,7 @@ export async function createTerminal(
     baseEnv,
     paseoCliPath,
   } = options;
-  const resolvedShell = shell ?? resolveDefaultTerminalShell({ env: baseEnv });
+  const resolvedShell = shell ?? (await resolveDefaultTerminalShell({ env: baseEnv }));
 
   const id = options.id ?? randomUUID();
   let activeDefaultColors: TerminalDefaultColors | undefined = defaultColors;
