@@ -10,7 +10,6 @@ export function resolvePendingAppUpdate(
   status: DesktopAppUpdateStatus,
   availableUpdate: DesktopAppUpdateCheckResult | null,
 ): PendingAppUpdate | null {
-  const latest = availableUpdate?.latestVersion ?? null;
-  if (status !== "available" || latest === null) return null;
-  return { current: availableUpdate?.currentVersion ?? null, latest };
+  if (status !== "available" || !availableUpdate?.latestVersion) return null;
+  return { current: availableUpdate.currentVersion, latest: availableUpdate.latestVersion };
 }
