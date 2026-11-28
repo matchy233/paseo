@@ -256,6 +256,7 @@ export interface PaseoWorkspaceHandle {
 export interface PaseoProjectActions {
   list(options?: PaseoProjectListOptions): Promise<PaseoProjectListResult>;
   subscribe(handler: PaseoProjectUpdateHandler): () => void;
+  remove(projectId: string): Promise<{ removedWorkspaceIds: string[] }>;
 }
 
 export interface PaseoWorkspaceActions {
@@ -934,6 +935,7 @@ export function createPaseoApi(
     terminals,
     projects: {
       list: (options) => daemonClient.listProjects(options),
+      remove: (projectId) => daemonClient.removeProject(projectId),
       subscribe: (handler) => {
         return subscribeEvent("project.update", (message) => {
           if (message.type === "project.update") handler(message.payload);
