@@ -1437,6 +1437,14 @@ export const ja: TranslationResources = {
       pending: "ホストを更新中…",
       updated: "更新済み：{{hosts}}",
       failed: "一部のホストを更新できませんでした",
+      // FORK(desktop-remote-update)
+      desktopConfirmMessage:
+        "以下のホストの Paseo Desktop を {{version}} に更新しますか？各マシンで終了してから再起動します。",
+      desktopNotRunning: "そのマシンでは Paseo Desktop が開かれていません。",
+      desktopUpToDate:
+        "そのマシンの Paseo Desktop のリリースチャンネルには更新がありませんでした。",
+      desktopFailed: "Paseo Desktop が更新を開始できませんでした。",
+      desktopTimedOut: "Paseo Desktop が新しいバージョンで再接続されませんでした。",
     },
     footer: {
       usage: "使用状況",
