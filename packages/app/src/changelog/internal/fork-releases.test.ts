@@ -32,3 +32,24 @@ test("skips entries that are not releases and rejects a non-list response", () =
   expect(parseForkReleases([{ draft: false }, "v1", null])).toEqual([]);
   expect(parseForkReleases({ message: "API rate limit exceeded" })).toEqual([]);
 });
+
+test("a beta shows only to installs on the Beta channel", () => {
+  const response = [
+    {
+      tag_name: "v0.18.1-matchy.3",
+      published_at: "2026-11-29T10:00:00Z",
+      prerelease: true,
+      body: "beta",
+    },
+    {
+      tag_name: "v0.18.1-matchy.2",
+      published_at: "2026-11-28T19:29:27Z",
+      prerelease: false,
+      body: "stable",
+    },
+  ];
+  expect(parseForkReleases(response).map(({ version }) => version)).toEqual(["0.18.1-matchy.2"]);
+  expect(
+    parseForkReleases(response, { includePrereleases: true }).map(({ version }) => version),
+  ).toEqual(["0.18.1-matchy.3", "0.18.1-matchy.2"]);
+});
