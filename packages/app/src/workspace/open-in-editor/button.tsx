@@ -17,7 +17,7 @@ import { useToast } from "@/contexts/toast-context";
 import { useCheckoutStatusQuery } from "@/git/use-status-query";
 import { useCheckoutPrStatusQuery } from "@/git/use-pr-status-query";
 import { useIsLocalDaemon } from "@/hooks/use-is-local-daemon";
-import { useHostRuntimeIsConnected } from "@/runtime/host-runtime";
+import { useHostRuntimeIsConnected, useHostSshDestination } from "@/runtime/host-runtime";
 import { resolvePreferredEditorId, usePreferredEditor } from "@/hooks/use-preferred-editor";
 import { openExternalUrl } from "@/utils/open-external-url";
 import { isAbsolutePath } from "@/utils/path";
@@ -93,10 +93,12 @@ export function WorkspaceOpenInEditorButton({
   const toast = useToast();
   const isConnected = useHostRuntimeIsConnected(serverId);
   const isLocalDaemon = useIsLocalDaemon(serverId);
+  const sshHost = useHostSshDestination(serverId);
   const { preferredEditorId, updatePreferredEditor } = usePreferredEditor({ serverId, projectId });
   const { targets: desktopOpenTargets, isAvailable: isDesktopOpenAvailable } =
     useDesktopOpenTargets({
       isLocalExecution: isLocalDaemon,
+      sshHost,
       workspacePath: cwd,
     });
 
@@ -131,6 +133,7 @@ export function WorkspaceOpenInEditorButton({
         desktopTargets: desktopOpenTargets,
         canUseDesktopBridge: isDesktopOpenAvailable,
         isLocalExecution: isLocalDaemon,
+        sshHost,
         checkoutStatus,
         forge: resolvedForge,
       }).map((target) => {
@@ -161,6 +164,7 @@ export function WorkspaceOpenInEditorButton({
       isDesktopOpenAvailable,
       isLocalDaemon,
       resolvedFile,
+      sshHost,
     ],
   );
 
