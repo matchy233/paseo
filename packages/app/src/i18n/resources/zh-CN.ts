@@ -3258,6 +3258,10 @@ export const zhCN: TranslationResources = {
         placeholder: "my-dev-host",
         submit: "保存",
         invalid: "请输入不含空格且不以短横线开头的主机",
+        fromConfig: "来自 ~/.ssh/config",
+        setupHint:
+          "选择这台电脑通过 SSH 连接 {{host}} 时使用的地址。VS Code 等编辑器用它打开这台主机上的 workspace。",
+        saveAndOpen: "保存并打开",
       },
       appearance: {
         title: "外观",
