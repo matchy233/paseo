@@ -20,6 +20,7 @@ export const builtinPlugins = [
   "muse-provider",
   "opencode-go-usage-source",
   "openrouter-host-usage-source",
+  "pi-usage-source",
   "tailscale-funnel",
   "worktree-include",
   "zai-usage-source",
