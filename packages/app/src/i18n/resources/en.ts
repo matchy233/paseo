@@ -3457,6 +3457,17 @@ export const en = {
       password: {
         guidance: "Remove this host and add it again with the password this daemon asks for.",
       },
+      sshDestination: {
+        title: "Open in editor",
+        label: "SSH destination",
+        hint: "How a local editor reaches this host over SSH, such as an ~/.ssh/config alias or user@host. VS Code, Cursor and Zed use it to open this host's workspaces.",
+        notSet: "Not set",
+        editLabel: "Edit SSH destination",
+        modalTitle: "SSH destination",
+        placeholder: "my-dev-host",
+        submit: "Save",
+        invalid: "Enter a host without spaces or a leading dash",
+      },
       appearance: {
         title: "Appearance",
         name: {
