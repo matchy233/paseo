@@ -1443,6 +1443,14 @@ export const es: TranslationResources = {
       pending: "Actualizando hosts…",
       updated: "Actualizados: {{hosts}}",
       failed: "No se pudieron actualizar algunos hosts",
+      // FORK(desktop-remote-update)
+      desktopConfirmMessage:
+        "¿Actualizar Paseo Desktop en estos hosts a {{version}}? Se cerrará y se reiniciará en esas máquinas.",
+      desktopNotRunning: "Paseo Desktop no está abierto en esa máquina.",
+      desktopUpToDate:
+        "Paseo Desktop en esa máquina no encontró ninguna actualización en su canal de lanzamiento.",
+      desktopFailed: "Paseo Desktop no pudo iniciar su actualización.",
+      desktopTimedOut: "Paseo Desktop no volvió con una versión nueva.",
     },
     footer: {
       usage: "Uso",
