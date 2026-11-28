@@ -27,6 +27,7 @@ import { describeActiveConnection, describeHostConnection } from "@/hosts/connec
 import { HostIconGlyph } from "@/hosts/host-icon-glyph";
 import { useHostMutations, useHostRuntimeSnapshot, useHosts } from "@/runtime/host-runtime";
 import { HostAppearanceSection } from "@/screens/settings/host-appearance-section";
+import { HostSshDestinationSection } from "@/screens/settings/host-ssh-destination-section";
 import { HostConnectionError } from "@/screens/settings/host-page";
 import { useSessionStore } from "@/stores/session-store";
 import { settingsStyles } from "@/styles/settings";
@@ -650,6 +651,7 @@ export function ClientHostDetailPage({
       <HostConnectionError serverId={serverId} />
       <ClientHostRoutesSection host={host} isLocalHost={isLocalDaemon} onAddHost={onAddHost} />
       <HostAppearanceSection host={host} />
+      <HostSshDestinationSection host={host} />
       <RemoveClientHostSection
         host={host}
         isLocalDaemon={isLocalDaemon}
