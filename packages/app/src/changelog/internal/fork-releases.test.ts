@@ -1,0 +1,34 @@
+import { expect, test } from "vitest";
+import { parseForkReleases } from "./fork-releases";
+
+test("turns the fork's published GitHub releases into What's new entries, newest first", () => {
+  const releases = parseForkReleases([
+    {
+      tag_name: "v0.18.1-matchy.2",
+      published_at: "2026-11-28T19:29:27Z",
+      draft: false,
+      body: "- **Host updates:** the sidebar shows when a host is outdated.",
+    },
+    { tag_name: "v0.18.1-matchy.3", published_at: null, draft: true, body: "unreleased" },
+    {
+      tag_name: "v0.18.1-matchy.1",
+      published_at: "2026-11-28T18:37:54Z",
+      draft: false,
+      body: null,
+    },
+  ]);
+  expect(releases).toEqual([
+    {
+      version: "0.18.1-matchy.2",
+      date: "2026-11-28",
+      highlights: "- **Host updates:** the sidebar shows when a host is outdated.",
+      sections: [],
+    },
+    { version: "0.18.1-matchy.1", date: "2026-11-28", highlights: "", sections: [] },
+  ]);
+});
+
+test("skips entries that are not releases and rejects a non-list response", () => {
+  expect(parseForkReleases([{ draft: false }, "v1", null])).toEqual([]);
+  expect(parseForkReleases({ message: "API rate limit exceeded" })).toEqual([]);
+});
