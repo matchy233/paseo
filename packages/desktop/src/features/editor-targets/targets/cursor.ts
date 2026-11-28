@@ -1,3 +1,4 @@
+import { vscodeRemoteFolderArgs } from "../remote-uri.js";
 import type { EditorTarget, EditorTargetLaunchInput, EditorTargetRuntime } from "../target.js";
 
 function commands(runtime: EditorTargetRuntime): string[] {
@@ -65,5 +66,10 @@ export const cursorTarget: EditorTarget = {
       return;
     }
     throw new Error("Cursor is not installed");
+  },
+  async launchRemote(input, runtime) {
+    const command = runtime.resolveCommand(commands(runtime));
+    if (!command) throw new Error("Cursor command line tool is not installed");
+    await runtime.spawnDetached({ command, args: vscodeRemoteFolderArgs(input) });
   },
 };
