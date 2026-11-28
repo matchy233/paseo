@@ -63,7 +63,7 @@ const styles = StyleSheet.create((theme) => ({
     gap: theme.spacing[3],
   },
   message: {
-    flexShrink: 1,
+    flex: 1,
     color: theme.colors.foreground,
     fontSize: theme.fontSize.base,
     fontWeight: theme.fontWeight.normal,
