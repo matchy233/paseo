@@ -20,9 +20,9 @@ export function canBatchUpdateDaemon(
 }
 
 export function isDaemonBehind(version: string | null, latestVersion: string | null): boolean {
-  if (version === null || latestVersion === null) return false;
-  if (valid(version) === null || valid(latestVersion) === null) return false;
-  return lt(version, latestVersion);
+  const current = valid(version);
+  const latest = valid(latestVersion);
+  return current !== null && latest !== null && lt(current, latest);
 }
 
 export async function updateSelectedDaemons(
