@@ -1,6 +1,7 @@
 import { getErrorMessage } from "@getpaseo/protocol/error-utils";
 import lt from "semver/functions/lt.js";
 import valid from "semver/functions/valid.js";
+import { isVersionMismatch } from "@/desktop/updates/desktop-updates";
 import type { HostRuntimeConnectionStatus } from "@/runtime/host-runtime";
 import type { DaemonServerInfo } from "@/stores/session-store";
 import type { HostProfile } from "@/types/host-connection";
@@ -23,6 +24,18 @@ export function isDaemonBehind(version: string | null, latestVersion: string | n
   const current = valid(version);
   const latest = valid(latestVersion);
   return current !== null && latest !== null && lt(current, latest);
+}
+
+// A desktop app's daemon ships with it; a remote one runs official npm, which a -matchy.N app version never equals.
+export function shouldOfferDaemonUpdate(input: {
+  appVersion: string | null;
+  daemonVersion: string | null;
+  latestVersion: string | null;
+  desktopManaged: boolean;
+  supportsSelfUpdate: boolean;
+}): boolean {
+  if (input.desktopManaged) return isVersionMismatch(input.appVersion, input.daemonVersion);
+  return input.supportsSelfUpdate && isDaemonBehind(input.daemonVersion, input.latestVersion);
 }
 
 export async function updateSelectedDaemons(
