@@ -242,16 +242,43 @@ describe("createTerminal", () => {
     expect(statSync(helperPath).mode & 0o111).toBe(0o111);
   });
 
-  it("uses cmd.exe-compatible default shell on Windows", () => {
-    expect(resolveDefaultTerminalShell({ platform: "win32", env: {} })).toBe(
-      "C:\\Windows\\System32\\cmd.exe",
-    );
-    expect(
-      resolveDefaultTerminalShell({
-        platform: "win32",
-        env: { ComSpec: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" },
-      }),
-    ).toBe("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
+  describe("default shell on Windows", () => {
+    const pwsh = "C:\\Program Files\\PowerShell\\7\\pwsh.exe";
+    const windowsPowerShell = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+    const env = { ComSpec: "C:\\Windows\\System32\\cmd.exe" };
+    const installed =
+      (...found: string[]) =>
+      async (name: string) =>
+        found.find((file) => file.toLowerCase().endsWith(`\\${name}.exe`)) ?? null;
+
+    it("prefers pwsh over ComSpec", async () => {
+      await expect(
+        resolveDefaultTerminalShell({
+          platform: "win32",
+          env,
+          resolveExecutable: installed(pwsh, windowsPowerShell),
+        }),
+      ).resolves.toBe(pwsh);
+    });
+
+    it("falls back to Windows PowerShell when pwsh is not installed", async () => {
+      await expect(
+        resolveDefaultTerminalShell({
+          platform: "win32",
+          env,
+          resolveExecutable: installed(windowsPowerShell),
+        }),
+      ).resolves.toBe(windowsPowerShell);
+    });
+
+    it("falls back to ComSpec, then cmd.exe, when no PowerShell is found", async () => {
+      await expect(
+        resolveDefaultTerminalShell({ platform: "win32", env, resolveExecutable: installed() }),
+      ).resolves.toBe("C:\\Windows\\System32\\cmd.exe");
+      await expect(
+        resolveDefaultTerminalShell({ platform: "win32", env: {}, resolveExecutable: installed() }),
+      ).resolves.toBe("C:\\Windows\\System32\\cmd.exe");
+    });
   });
 
   it("passes profile commands through untouched on non-Windows", async () => {
