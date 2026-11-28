@@ -254,6 +254,12 @@ import { WorkspaceFilesSession } from "./session/files/workspace-files-session.j
 import { AgentConfigSession } from "./session/agent-config/agent-config-session.js";
 import { ProjectConfigSession } from "./session/project-config/project-config-session.js";
 import { DaemonSession, type DaemonRuntimeConfig } from "./session/daemon/daemon-session.js";
+// FORK(desktop-remote-update)
+import {
+  desktopAppUpdateBroker,
+  handleDesktopAppUpdateRequest,
+  registerDesktopAppUpdater,
+} from "./session/daemon/desktop-app-update-broker.js";
 import type { DaemonWebSocketRuntimeDiagnosticSnapshot } from "./session/daemon/diagnostics.js";
 import type { HubRelationshipManagement } from "./hub/relationship-controller.js";
 import { HubExecutionController } from "./hub/execution-controller.js";
@@ -2979,6 +2985,23 @@ export class Session {
         );
       return Promise.resolve();
     }
+    // FORK(desktop-remote-update)
+    if (msg.type === "desktop.app_updater.register.request") {
+      registerDesktopAppUpdater({
+        request: msg,
+        delivery: this.delivery,
+        emit: (reply) => this.emit(reply),
+      });
+      return Promise.resolve();
+    }
+    if (msg.type === "desktop.app_updater.execute.response") {
+      if (source)
+        desktopAppUpdateBroker.receiveResponse(
+          msg.payload,
+          this.delivery.subscriptionIds(source, "desktop-app-updater"),
+        );
+      return Promise.resolve();
+    }
     if (msg.type === "subscription.release.request") {
       return this.delivery.release(msg.subscriptionId).then(() => {
         this.emit({
@@ -3684,6 +3707,9 @@ export class Session {
         return this.daemonSession.handleDiagnosticsRequest(msg);
       case "daemon.update.request":
         return this.daemonSession.handleUpdateRequest(msg);
+      // FORK(desktop-remote-update)
+      case "daemon.desktop_app.update.request":
+        return handleDesktopAppUpdateRequest({ request: msg, emit: (reply) => this.emit(reply) });
       default:
         return undefined;
     }
