@@ -3367,6 +3367,10 @@ export const ko: TranslationResources = {
         placeholder: "my-dev-host",
         submit: "Save",
         invalid: "Enter a host without spaces or a leading dash",
+        fromConfig: "From ~/.ssh/config",
+        setupHint:
+          "Choose how this computer reaches {{host}} over SSH. Editors like VS Code use it to open this host's workspaces.",
+        saveAndOpen: "Save and open",
       },
       appearance: {
         title: "모양",
