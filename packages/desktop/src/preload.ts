@@ -104,6 +104,9 @@ contextBridge.exposeInMainWorld("paseoDesktop", {
   opener: {
     openUrl: (url: string) => ipcRenderer.invoke("paseo:opener:openUrl", url),
   },
+  ssh: {
+    discoverHosts: (): Promise<string[]> => ipcRenderer.invoke("paseo:ssh:discoverHosts"),
+  },
   editor: {
     listTargets: (input?: { workspacePath?: string; remote?: boolean }) =>
       ipcRenderer.invoke("paseo:editor:listTargets", input),
