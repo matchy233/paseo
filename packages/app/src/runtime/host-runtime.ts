@@ -14,6 +14,7 @@ import {
   type ConnectionState,
   type FetchAgentsOptions,
 } from "@getpaseo/client/internal/daemon-client";
+import { validateSshHost } from "@getpaseo/protocol/ssh-transport";
 import {
   connectionFromListen,
   createRemoteSshHostConnection,
@@ -23,6 +24,7 @@ import {
   upsertHostConnectionInProfiles,
   registryHasConnection,
   relayConnectionFromOffer,
+  resolveHostSshDestination,
   writeHostRegistry,
   type HostConnection,
   type HostProfile,
@@ -2483,6 +2485,14 @@ export class HostRuntimeStore {
     });
   }
 
+  async setHostSshDestination(serverId: string, sshDestination: string): Promise<void> {
+    const normalized = sshDestination.trim() ? validateSshHost(sshDestination) : "";
+    await this.updateHost(serverId, (host) => {
+      const { sshDestination: _previous, ...rest } = host;
+      return normalized ? { ...rest, sshDestination: normalized } : rest;
+    });
+  }
+
   async setHostColor(serverId: string, color: HostColor): Promise<void> {
     await this.updateHostAppearance(serverId, (host) => ({
       ...host,
@@ -3296,6 +3306,11 @@ export function useHostRuntimeIsDirectoryLoading(serverId: string): boolean {
   );
 }
 
+export function useHostSshDestination(serverId: string): string | null {
+  const host = useHosts().find((entry) => entry.serverId === serverId);
+  return host ? resolveHostSshDestination(host) : null;
+}
+
 export function useHosts(): HostProfile[] {
   const store = getHostRuntimeStore();
   return useSyncExternalStore(
@@ -3369,6 +3384,7 @@ export interface HostMutations {
   }) => Promise<{ profile: HostProfile; serverId: string; hostname: string | null }>;
   beginLinkPairing: () => LinkPairing;
   renameHost: (serverId: string, label: string) => Promise<void>;
+  setHostSshDestination: (serverId: string, sshDestination: string) => Promise<void>;
   setHostColor: (serverId: string, color: HostColor) => Promise<void>;
   setHostIcon: (serverId: string, icon: HostIcon | null) => Promise<void>;
   setHostBadgeDisplay: (serverId: string, badgeDisplay: HostBadgeDisplay) => Promise<void>;
@@ -3385,6 +3401,8 @@ export function useHostMutations(): HostMutations {
       probeAndUpsertRemoteSshConnection: (input) => store.probeAndUpsertRemoteSshConnection(input),
       beginLinkPairing: () => store.beginLinkPairing(),
       renameHost: (serverId, label) => store.renameHost(serverId, label),
+      setHostSshDestination: (serverId, sshDestination) =>
+        store.setHostSshDestination(serverId, sshDestination),
       setHostColor: (serverId, color) => store.setHostColor(serverId, color),
       setHostIcon: (serverId, icon) => store.setHostIcon(serverId, icon),
       setHostBadgeDisplay: (serverId, badgeDisplay) =>

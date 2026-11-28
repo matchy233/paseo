@@ -16,6 +16,7 @@ export interface DesktopOpenTarget {
 export interface OpenDesktopTargetInput {
   editorId: string;
   workspacePath: string;
+  sshHost?: string;
   filePath?: string;
   line?: number;
   column?: number;
@@ -57,7 +58,7 @@ export function hasDesktopOpenTargetsBridge(): boolean {
 }
 
 export async function listDesktopOpenTargets(
-  input: { workspacePath?: string } = {},
+  input: { workspacePath?: string; remote?: boolean } = {},
 ): Promise<DesktopOpenTarget[]> {
   const bridge = getDesktopEditorBridge();
   if (!bridge) {
@@ -74,6 +75,11 @@ export async function openDesktopTarget(input: OpenDesktopTargetInput): Promise<
   await bridge.openTarget(input);
 }
 
+function listInput(input: { isRemote: boolean; workspacePath: string }) {
+  if (input.isRemote) return { remote: true };
+  return input.workspacePath ? { workspacePath: input.workspacePath } : {};
+}
+
 /**
  * Pass `workspacePath` whenever it is known. Project-specific targets such as
  * Xcode are only listed for workspaces they can actually open, so callers that
@@ -81,17 +87,20 @@ export async function openDesktopTarget(input: OpenDesktopTargetInput): Promise<
  */
 export function useDesktopOpenTargets(input: {
   isLocalExecution: boolean;
+  /** The workspace is on another machine and will open over this SSH destination. */
+  sshHost?: string | null;
   workspacePath?: string;
 }) {
   const hasBridge = hasDesktopOpenTargetsBridge();
-  const canListTargets = hasBridge && input.isLocalExecution;
+  const isRemote = !input.isLocalExecution && Boolean(input.sshHost);
+  const canListTargets = hasBridge && (input.isLocalExecution || isRemote);
   const workspacePath = input.workspacePath?.trim() ?? "";
   const query = useQuery({
-    queryKey: ["desktop-open-targets", workspacePath],
+    queryKey: ["desktop-open-targets", workspacePath, isRemote],
     enabled: canListTargets,
     staleTime: 60_000,
     retry: false,
-    queryFn: () => listDesktopOpenTargets(workspacePath ? { workspacePath } : {}),
+    queryFn: () => listDesktopOpenTargets(listInput({ isRemote, workspacePath })),
   });
   const targets = selectDesktopOpenTargets({
     canListTargets,
