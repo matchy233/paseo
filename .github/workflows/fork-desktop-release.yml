@@ -11,6 +11,10 @@ on:
         description: "Publish the build to GitHub Releases."
         type: boolean
         default: false
+      notes:
+        description: "Release notes (Markdown) for the fork changes; What's new shows them. Empty keeps GitHub's generated notes."
+        type: string
+        default: ""
 
 concurrency:
   group: fork-desktop-release
@@ -135,6 +139,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FORK_VERSION: ${{ needs.build.outputs.version }}
           SOURCE_COMMIT: ${{ needs.build.outputs.commit }}
+          RELEASE_NOTES: ${{ inputs.notes }}
         run: |
           tag="v$FORK_VERSION"
           release_dir=fork-desktop-artifact/release
@@ -154,5 +159,9 @@ jobs:
 
           node scripts/upload-release-assets.mjs "$release" "$release_dir" "$GITHUB_REPOSITORY"
           gh release upload "$release" "$release_dir/latest.yml" --clobber --repo "$GITHUB_REPOSITORY"
+          if [[ -n "$RELEASE_NOTES" ]]; then
+            printf '%s\n' "$RELEASE_NOTES" > "$RUNNER_TEMP/release-notes.md"
+            gh release edit "$release" --notes-file "$RUNNER_TEMP/release-notes.md" --repo "$GITHUB_REPOSITORY"
+          fi
           gh release edit "$release" --tag "$tag" --title "Paseo $tag (matchy)" \
             --draft=false --prerelease=false --latest --repo "$GITHUB_REPOSITORY"
