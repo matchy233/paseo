@@ -46,6 +46,8 @@ import {
   RenameTerminalResponseSchema,
   RestartRequestedStatusPayloadSchema,
   ShutdownRequestedStatusPayloadSchema,
+  // FORK(desktop-remote-update)
+  type DaemonDesktopAppUpdateResponse,
   DaemonUpdateResponseSchema,
   SessionInboundMessageSchema,
   type AgentActiveTurnBehavior,
@@ -4709,6 +4711,31 @@ export class DaemonClient {
         return parsed.data.payload;
       },
     });
+  }
+
+  // FORK(desktop-remote-update)
+  requestDesktopAppUpdate(): Promise<DaemonDesktopAppUpdateResponse["payload"]> {
+    return this.sendCorrelatedSessionRequest({
+      message: { type: "daemon.desktop_app.update.request" },
+      responseType: "daemon.desktop_app.update.response",
+      timeout: 120_000,
+    });
+  }
+
+  registerDesktopAppUpdater(options?: {
+    signal?: AbortSignal;
+  }): OwnedSubscription<CorrelatedResponsePayload<"desktop.app_updater.register.response">> {
+    return this.observe(
+      "desktop.app_updater.register.response",
+      { type: "desktop.app_updater.register.request" },
+      options,
+    );
+  }
+
+  sendDesktopAppUpdaterExecuteResponse(
+    response: Extract<SessionInboundMessage, { type: "desktop.app_updater.execute.response" }>,
+  ): Promise<void> {
+    return this.sendSessionMessageStrict(response);
   }
 
   // ============================================================================
