@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import Archive from "lucide-react-native/icons/archive";
-import ArrowUpToLine from "lucide-react-native/icons/arrow-up-to-line";
+import CircleArrowUp from "lucide-react-native/icons/circle-arrow-up";
 import CircleHelp from "lucide-react-native/icons/circle-question-mark";
 import Ellipsis from "lucide-react-native/icons/ellipsis";
 import FolderPlus from "lucide-react-native/icons/folder-plus";
@@ -61,7 +61,7 @@ const usageLeading = (
 );
 const addProjectLeading = <DensityIcon icon={FolderPlus} size="sm" color="foregroundMuted" />;
 const hostsLeading = <DensityIcon icon={Server} size="sm" color="foregroundMuted" />;
-const hostUpdateLeading = <DensityIcon icon={ArrowUpToLine} size="sm" color="foregroundMuted" />;
+const hostUpdateLeading = <DensityIcon icon={CircleArrowUp} size="sm" color="foregroundMuted" />;
 const helpLeading = <DensityIcon icon={CircleHelp} size="sm" color="foregroundMuted" />;
 
 const HELP_PAGE_ID = "help";

@@ -1445,9 +1445,11 @@ export const es: TranslationResources = {
       moreActions: "Más acciones",
     },
     hostUpdate: {
-      action: "Actualizar todos los hosts",
+      action_one: "Actualizar {{count}} host",
+      action_other: "Actualizar {{count}} hosts",
       confirmMessage:
-        "¿Actualizar los hosts de abajo a la última versión del daemon? El daemon se reiniciará en cada host, incluso si ya usa esa versión.",
+        "¿Actualizar el daemon de estos hosts a {{version}}? Cada uno reinicia su daemon.",
+      hostVersion: "{{host}}: {{current}} → {{latest}}",
       pending: "Actualizando hosts…",
       updated: "Actualizados: {{hosts}}",
       failed: "No se pudieron actualizar algunos hosts",
