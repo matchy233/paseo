@@ -9,6 +9,45 @@ import type { HostProfile } from "@/types/host-connection";
 type UpdateTarget = Pick<HostProfile, "serverId" | "label">;
 type UpdateInfo = Pick<DaemonServerInfo, "desktopManaged" | "features">;
 
+export type HostUpdateKind = "daemon" | "desktopApp";
+
+export function canUpdateDesktopApp(
+  status: HostRuntimeConnectionStatus,
+  serverInfo: UpdateInfo | null | undefined,
+): boolean {
+  return (
+    status === "online" &&
+    serverInfo?.desktopManaged === true &&
+    serverInfo.features?.desktopAppUpdate === true
+  );
+}
+
+// This app's own daemon is excluded: asking it to update would close this app before the other hosts finish.
+export function resolveHostUpdateKind(input: {
+  status: HostRuntimeConnectionStatus;
+  serverInfo: Pick<DaemonServerInfo, "desktopManaged" | "features" | "version"> | null | undefined;
+  isLocalDaemon: boolean;
+  latestDaemonVersion: string | null;
+  latestDesktopVersion: string | null;
+}): HostUpdateKind | null {
+  const { status, serverInfo } = input;
+  const version = serverInfo?.version ?? null;
+  if (
+    !input.isLocalDaemon &&
+    canUpdateDesktopApp(status, serverInfo) &&
+    isDaemonBehind(version, input.latestDesktopVersion)
+  ) {
+    return "desktopApp";
+  }
+  if (
+    canBatchUpdateDaemon(status, serverInfo) &&
+    isDaemonBehind(version, input.latestDaemonVersion)
+  ) {
+    return "daemon";
+  }
+  return null;
+}
+
 export function canBatchUpdateDaemon(
   status: HostRuntimeConnectionStatus,
   serverInfo: UpdateInfo | null | undefined,
@@ -38,9 +77,9 @@ export function shouldOfferDaemonUpdate(input: {
   return input.supportsSelfUpdate && isDaemonBehind(input.daemonVersion, input.latestVersion);
 }
 
-export async function updateSelectedDaemons(
-  hosts: readonly UpdateTarget[],
-  update: (host: UpdateTarget) => Promise<{ workerVersion: string }>,
+export async function updateSelectedDaemons<T extends UpdateTarget>(
+  hosts: readonly T[],
+  update: (host: T) => Promise<{ workerVersion: string }>,
 ) {
   const results = await Promise.all(
     hosts.map(async (host) => {
