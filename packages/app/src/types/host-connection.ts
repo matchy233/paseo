@@ -76,6 +76,8 @@ export type HostLifecycle = Record<string, never>;
 export interface HostProfile {
   serverId: string;
   password?: string;
+  /** SSH destination a local editor uses to open this host's workspaces; see resolveHostSshDestination. */
+  sshDestination?: string;
   label: string;
   appearance: HostAppearance;
   lifecycle: HostLifecycle;
@@ -87,6 +89,21 @@ export interface HostProfile {
 
 export function defaultLifecycle(): HostLifecycle {
   return {};
+}
+
+/**
+ * The SSH destination editors use to reach the machine behind a host: the one set on the
+ * host, else the Remote SSH connection's. A non-default SSH port has no editor-neutral
+ * spelling, so it needs an explicit destination such as an `~/.ssh/config` alias.
+ */
+export function resolveHostSshDestination(host: HostProfile): string | null {
+  const configured = host.sshDestination?.trim();
+  if (configured) return configured;
+  const ssh = host.connections.find(
+    (connection): connection is RemoteSshHostConnection =>
+      connection.type === "remoteSsh" && (connection.sshPort ?? 22) === 22,
+  );
+  return ssh?.host ?? null;
 }
 
 export function normalizeHostLabel(value: string | null | undefined, serverId: string): string {
@@ -519,6 +536,7 @@ const StoredHostConnectionSchema = z.discriminatedUnion("type", [
 const StoredHostProfileSchema = z.strictObject({
   serverId: z.string().trim().min(1),
   password: z.string().optional(),
+  sshDestination: z.string().optional(),
   label: z.string().optional(),
   appearance: HostAppearanceSchema.optional(),
   lifecycle: z.strictObject({}).optional(),
@@ -640,6 +658,7 @@ function readStoredHost(entry: unknown): StoredHostRead | null {
     profile: {
       serverId,
       ...(password ? { password } : {}),
+      ...(record.sshDestination ? { sshDestination: record.sshDestination } : {}),
       label,
       appearance: record.appearance ?? defaultHostAppearance(),
       lifecycle: defaultLifecycle(),
