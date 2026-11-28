@@ -175,6 +175,13 @@ export interface PluginHostSummary {
 export declare function useHosts(): readonly PluginHostSummary[];
 /** Borrow an online host's API under this installation's lifetime. */
 export declare function getPaseoClient(serverId: string): import("@getpaseo/client").PaseoApi;
+// FORK(cost-multi-host): supplied by the app's client bundle loader.
+export declare function getPluginRpc(
+  serverId: string,
+): <InputSchema extends ZodType, OutputSchema extends ZodType>(
+  contract: import("../rpc.js").PluginRpcContract<InputSchema, OutputSchema>,
+  input: import("../rpc.js").PluginWireInput<import("zod").input<InputSchema>>,
+) => Promise<import("zod").output<OutputSchema>>;
 /**
  * Open a URL using Paseo's unified link policy:
  * - HTTP(S) URLs open in the system browser
