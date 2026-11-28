@@ -3359,6 +3359,17 @@ export const ko: TranslationResources = {
       password: {
         guidance: "이 호스트를 제거한 뒤 이 데몬이 요구하는 비밀번호로 다시 추가하세요.",
       },
+      sshDestination: {
+        title: "Open in editor",
+        label: "SSH destination",
+        hint: "How a local editor reaches this host over SSH, such as an ~/.ssh/config alias or user@host. VS Code, Cursor and Zed use it to open this host's workspaces.",
+        notSet: "Not set",
+        editLabel: "Edit SSH destination",
+        modalTitle: "SSH destination",
+        placeholder: "my-dev-host",
+        submit: "Save",
+        invalid: "Enter a host without spaces or a leading dash",
+      },
       appearance: {
         title: "모양",
         name: {
