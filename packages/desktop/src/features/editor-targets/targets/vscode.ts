@@ -1,3 +1,4 @@
+import { vscodeRemoteFolderArgs } from "../remote-uri.js";
 import type { EditorTarget, EditorTargetLaunchInput, EditorTargetRuntime } from "../target.js";
 
 function commands(runtime: EditorTargetRuntime): string[] {
@@ -64,5 +65,10 @@ export const vscodeTarget: EditorTarget = {
       return;
     }
     throw new Error("VS Code is not installed");
+  },
+  async launchRemote(input, runtime) {
+    const command = runtime.resolveCommand(commands(runtime));
+    if (!command) throw new Error("VS Code command line tool is not installed");
+    await runtime.spawnDetached({ command, args: vscodeRemoteFolderArgs(input) });
   },
 };

@@ -1,3 +1,4 @@
+import { zedRemoteArgs } from "../remote-uri.js";
 import type { EditorTarget, EditorTargetLaunchInput } from "../target.js";
 
 const COMMANDS = ["zed", "zeditor"] as const;
@@ -34,5 +35,10 @@ export const zedTarget: EditorTarget = {
       return;
     }
     throw new Error("Zed is not installed");
+  },
+  async launchRemote(input, runtime) {
+    const command = runtime.resolveCommand(COMMANDS);
+    if (!command) throw new Error("Zed command line tool is not installed");
+    await runtime.spawnDetached({ command, args: zedRemoteArgs(input) });
   },
 };
