@@ -28,7 +28,7 @@ export function useOpenDirectoryInEditor({
   const isLocalExecution = useIsLocalDaemon(serverId);
   const sshHost = useHostSshDestination(serverId);
   const { preferredEditorId } = usePreferredEditor({ serverId, projectId });
-  const { targets, isAvailable } = useDesktopOpenTargets({ isLocalExecution, sshHost });
+  const { targets, isAvailable } = useDesktopOpenTargets({ isLocalExecution });
   const editorTargets = useMemo(
     () => targets.filter((target) => target.kind === "editor"),
     [targets],
@@ -66,8 +66,9 @@ export function useOpenDirectoryInEditor({
     [isAvailable, isLocalExecution, preferredTarget, sshHost, t, toast, workspaceDirectory],
   );
 
+  const canOpen = preferredTarget !== null && (isLocalExecution || Boolean(sshHost));
   return useMemo(
-    () => (preferredTarget ? { targetName: preferredTarget.label, open } : null),
-    [open, preferredTarget],
+    () => (canOpen && preferredTarget ? { targetName: preferredTarget.label, open } : null),
+    [canOpen, open, preferredTarget],
   );
 }
