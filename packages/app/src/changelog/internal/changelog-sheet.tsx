@@ -19,14 +19,14 @@ import { ICON_SIZE, type Theme } from "@/styles/theme";
 import { resolveAppVersion } from "@/utils/app-version";
 import { openExternalUrl } from "@/utils/open-external-url";
 import { useChangelog, type ChangelogState } from "./changelog-source";
+// FORK(fork-local-updates): the full list is the fork's release page, not paseo.sh/changelog
+import { FORK_RELEASES_PAGE_URL } from "./fork-releases";
 import { useRevealedReleases } from "./use-revealed-releases";
 import {
   formatChangelogDate,
   type ChangelogRelease,
   type ChangelogSection,
 } from "./parse-changelog";
-
-const WEBSITE_CHANGELOG_URL = "https://paseo.sh/changelog";
 
 const ThemedGift = withUnistyles(Gift);
 const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
@@ -44,7 +44,7 @@ export function ChangelogSheet({ visible, onClose }: ChangelogSheetProps) {
   const { count, showMore } = useRevealedReleases(visible && state.status === "ready");
 
   const handleOpenWebsite = useCallback(() => {
-    void openExternalUrl(WEBSITE_CHANGELOG_URL);
+    void openExternalUrl(FORK_RELEASES_PAGE_URL);
   }, []);
 
   const header: SheetHeader = useMemo(
