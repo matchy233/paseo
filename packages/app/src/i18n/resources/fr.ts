@@ -1427,6 +1427,13 @@ export const fr: TranslationResources = {
       confirmMessage:
         "Mettre à jour le daemon de ces hôtes vers {{version}} ? Chacun redémarre son daemon.",
       hostVersion: "{{host}}: {{current}} → {{latest}}",
+      appAction: "Mettre à jour cette app",
+      appAndHostsAction_one: "Mettre à jour cette app et {{count}} hôte",
+      appAndHostsAction_other: "Mettre à jour cette app et {{count}} hôtes",
+      appVersion: "Cette app : {{current}} → {{latest}}",
+      appRestartNote: "Cette app redémarre une fois la mise à jour installée.",
+      appPending: "Mise à jour de cette app…",
+      appSkipped: "Cette app n'a pas été mise à jour, car la mise à jour d'un hôte a échoué.",
       pending: "Mise à jour des hôtes…",
       updated: "Hôtes mis à jour : {{hosts}}",
       failed: "Impossible de mettre à jour certains hôtes",
