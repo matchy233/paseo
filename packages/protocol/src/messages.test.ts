@@ -496,6 +496,71 @@ describe("daemon update messages", () => {
   });
 });
 
+// FORK(desktop-remote-update)
+describe("desktop app update messages", () => {
+  test.each([
+    { type: "daemon.desktop_app.update.request", requestId: "update-1" },
+    { type: "desktop.app_updater.register.request", requestId: "register-1" },
+    {
+      type: "desktop.app_updater.execute.response",
+      payload: {
+        requestId: "execute-1",
+        status: "accepted",
+        targetVersion: "0.18.1-matchy.4",
+        error: null,
+      },
+    },
+  ])("parses inbound $type", (message) => {
+    expect(SessionInboundMessageSchema.parse(message)).toEqual(message);
+  });
+
+  test.each([
+    {
+      type: "daemon.desktop_app.update.response",
+      payload: {
+        requestId: "update-1",
+        status: "no_desktop_client",
+        targetVersion: null,
+        error: null,
+      },
+    },
+    {
+      type: "daemon.desktop_app.update.response",
+      payload: {
+        requestId: "update-1",
+        status: "future_status",
+        targetVersion: null,
+        error: null,
+      },
+    },
+    {
+      type: "desktop.app_updater.register.response",
+      payload: { requestId: "register-1", subscriptionId: "updater-1" },
+    },
+    {
+      type: "desktop.app_updater.execute.request",
+      requestId: "execute-1",
+      subscriptionId: "updater-1",
+    },
+    { type: "desktop.app_updater.execute.request", requestId: "execute-1" },
+  ])("parses outbound $type", (message) => {
+    expect(SessionOutboundMessageSchema.parse(message)).toEqual(message);
+  });
+
+  test.each([{ daemonSelfUpdate: false }, { daemonSelfUpdate: false, desktopAppUpdate: true }])(
+    "parses server_info with features %j",
+    (features) => {
+      const parsed = parseServerInfoStatusPayload({
+        status: "server_info",
+        serverId: "srv-1",
+        features,
+      });
+
+      expect(parsed?.features).toEqual(features);
+    },
+  );
+});
+
 describe("viewed timeline subscription messages", () => {
   test("carries a cursor per chat and a freshness answer per chat", () => {
     const cursors = { "agent-a": { epoch: "epoch-1", seq: 42 } };
