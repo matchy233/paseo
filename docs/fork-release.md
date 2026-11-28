@@ -1,8 +1,8 @@
 # Fork desktop releases
 
 The **Fork Desktop Release** workflow builds the Windows x64 installer for `matchy233/paseo`.
-Publish from `matchy`, the fork's default branch. The workflow must be on that branch before
-GitHub accepts a manual run.
+Publish stable releases from `matchy`, the fork's default branch; a [beta](#beta-releases) may come
+from any branch. The workflow must be on `matchy` before GitHub accepts a manual run.
 
 ## Build and publish
 
@@ -44,6 +44,26 @@ To fix the notes of a release that is already out, edit it in place:
 gh release edit v0.18.1-matchy.2 --repo matchy233/paseo --notes-file notes.md
 ```
 
+## Beta releases
+
+Publish a beta when a change can only be checked in an installed app, such as the updater itself.
+Keep one machine on **Beta** to receive them. A beta is a GitHub prerelease, which never becomes
+Latest, so Stable installs do not see it. It takes the next `matchy.N`, the same sequence as
+stable releases, and may be built from any branch:
+
+```powershell
+gh workflow run fork-desktop-release.yml --repo matchy233/paseo --ref matchy -f ref=<branch> -f publish=true -f prerelease=true -f notes="$(Get-Content -Raw notes.md)"
+```
+
+Once it checks out, promote the same build instead of rebuilding. Stable installs then update to it:
+
+```powershell
+gh release edit v0.18.1-matchy.3 --repo matchy233/paseo --prerelease=false --latest
+```
+
+Promote only a beta built from `matchy`; one built from a feature branch is replaced by a stable
+release once the branch lands.
+
 ## Version and update channel
 
 The build takes `X.Y.Z` from the root package version and assigns `X.Y.Z-matchy.N`. For each
@@ -51,10 +71,13 @@ The build takes `X.Y.Z` from the root package version and assigns `X.Y.Z-matchy.
 the workspace versions, including the desktop app and its bundled daemon. The release creates
 `vX.Y.Z-matchy.N`, so the version requires no commit.
 
-In the installed app, go to **Settings → About** and set **Release channel** to **Stable**. The updater reads
-`latest.yml` from the fork's latest GitHub release. GitHub must list that release as a regular
-release even though the version has a `-matchy.N` suffix. The app's Beta channel looks for beta
-updates and skips `matchy` tags.
+**Settings → About → Release channel** picks what an install receives. **Stable** reads GitHub's
+Latest release, so GitHub must list each stable fork release as a regular release even though the
+version has a `-matchy.N` suffix. **Beta** takes the newest `-matchy` release, prerelease or not, so a
+Beta install gets betas and stable releases alike. The fork maps Beta to electron-updater's
+`matchy` channel (`packages/desktop/src/features/fork-update-channel.ts`): upstream's `beta`
+channel skips every tag whose first prerelease identifier is not `alpha` or `beta`, which is every
+fork tag.
 
 To verify an install, open `resources\app-update.yml` in the installed Paseo folder (usually
 `%LOCALAPPDATA%\Programs\Paseo` for a per-user install). Compare its values with the artifact
