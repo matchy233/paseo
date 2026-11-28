@@ -79,6 +79,11 @@ Beta install gets betas and stable releases alike. The fork maps Beta to electro
 channel skips every tag whose first prerelease identifier is not `alpha` or `beta`, which is every
 fork tag.
 
+Use the sidebar's **Update** button to update a fork desktop app on another connected host.
+Its Paseo Desktop app must be running, and the host must be on a version older than the fork's
+GitHub Latest release. The remote app checks its configured release channel, installs the
+available update, and relaunches.
+
 To verify an install, open `resources\app-update.yml` in the installed Paseo folder (usually
 `%LOCALAPPDATA%\Programs\Paseo` for a per-user install). Compare its values with the artifact
 above. Then go to **Settings → About → App updates** and select **Check**. On the current release, the app reports
