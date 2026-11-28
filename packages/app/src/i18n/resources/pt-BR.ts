@@ -1446,6 +1446,13 @@ export const ptBR: TranslationResources = {
       confirmMessage:
         "Atualizar o daemon destes hosts para {{version}}? Cada um reinicia o seu daemon.",
       hostVersion: "{{host}}: {{current}} → {{latest}}",
+      appAction: "Atualizar este app",
+      appAndHostsAction_one: "Atualizar este app e {{count}} host",
+      appAndHostsAction_other: "Atualizar este app e {{count}} hosts",
+      appVersion: "Este app: {{current}} → {{latest}}",
+      appRestartNote: "Este app reinicia depois que a atualização é instalada.",
+      appPending: "Atualizando este app…",
+      appSkipped: "Este app não foi atualizado porque a atualização de um host falhou.",
       pending: "Atualizando hosts…",
       updated: "Atualizados: {{hosts}}",
       failed: "Não foi possível atualizar alguns hosts",
