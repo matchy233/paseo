@@ -45,6 +45,8 @@ export interface PlanWorkspaceOpenTargetsInput {
   desktopTargets: readonly DesktopOpenTarget[];
   canUseDesktopBridge: boolean;
   isLocalExecution: boolean;
+  /** SSH destination of the workspace's host; lets a remote workspace open in a local editor. */
+  sshHost?: string | null;
   checkoutStatus?: CheckoutStatusForOpenTarget | null;
   forge?: Forge | null;
 }
@@ -74,8 +76,12 @@ function planDesktopOpenTargets(input: {
   desktopTargets: readonly DesktopOpenTarget[];
   canUseDesktopBridge: boolean;
   isLocalExecution: boolean;
+  sshHost?: string | null;
 }): PlannedDesktopOpenTarget[] {
-  if (!input.canUseDesktopBridge || !input.isLocalExecution) {
+  if (!input.canUseDesktopBridge) {
+    return [];
+  }
+  if (!input.isLocalExecution && !input.sshHost) {
     return [];
   }
 
@@ -94,6 +100,17 @@ function planDesktopOpenTargets(input: {
   const workspacePath = resolvedDirectory?.absolutePath ?? input.workspaceDirectory;
 
   return input.desktopTargets.map((target) => {
+    if (!input.isLocalExecution) {
+      // An SSH folder open has no local file to point at; the line position stays unused.
+      return {
+        source: "desktop",
+        id: target.id,
+        label: target.label,
+        editorId: target.id,
+        icon: target.icon,
+        openInput: { editorId: target.id, workspacePath, sshHost: input.sshHost! },
+      };
+    }
     if (!input.resolvedFile) {
       return {
         source: "desktop",
