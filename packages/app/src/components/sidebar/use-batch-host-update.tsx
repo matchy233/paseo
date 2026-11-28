@@ -6,10 +6,14 @@ import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
 import {
   canBatchUpdateDaemon,
-  isDaemonBehind,
+  type HostUpdateKind,
+  resolveHostUpdateKind,
   updateSelectedDaemons,
 } from "@/hosts/batch-daemon-update";
+import { type DesktopAppUpdateRefusal, updateDesktopAppHost } from "@/hosts/desktop-app-update";
 import { useLatestDaemonRelease } from "@/hosts/latest-daemon-release";
+import { useLatestDesktopRelease } from "@/hosts/latest-desktop-release";
+import { useLocalDaemonServerIdState } from "@/hooks/use-is-local-daemon";
 import {
   type PendingAppUpdate,
   resolvePendingAppUpdate,
@@ -22,12 +26,12 @@ import {
   useHosts,
 } from "@/runtime/host-runtime";
 import { updateConnectedDaemon } from "@/screens/settings/daemon-lifecycle";
-import { useSessionStore } from "@/stores/session-store";
+import { type DaemonServerInfo, useSessionStore } from "@/stores/session-store";
 import { confirmDialog } from "@/utils/confirm-dialog";
 import { useSidebarAppToast } from "./sidebar-toast-region";
 
 type Translate = ReturnType<typeof useTranslation>["t"];
-type HostTarget = HostProfile & { version: string };
+type HostTarget = HostProfile & { version: string; kind: HostUpdateKind };
 
 function describeAction(t: Translate, appUpdate: PendingAppUpdate | null, hostCount: number) {
   if (appUpdate === null) return t("sidebar.hostUpdate.action", { count: hostCount });
@@ -35,25 +39,39 @@ function describeAction(t: Translate, appUpdate: PendingAppUpdate | null, hostCo
   return t("sidebar.hostUpdate.appAndHostsAction", { count: hostCount });
 }
 
+function describeHostSection(
+  t: Translate,
+  hosts: readonly HostTarget[],
+  confirmMessage: string,
+  latestVersion: string | null,
+) {
+  if (hosts.length === 0) return [];
+  return [
+    confirmMessage,
+    ...hosts.map(({ label, version }) =>
+      t("sidebar.hostUpdate.hostVersion", { host: label, current: version, latest: latestVersion }),
+    ),
+  ];
+}
+
 function describePlan(
   t: Translate,
   hosts: readonly HostTarget[],
-  latestVersion: string | null,
+  latest: { daemon: string | null; desktop: string | null },
   appUpdate: PendingAppUpdate | null,
 ) {
-  const hostLines =
-    hosts.length === 0
-      ? []
-      : [
-          t("sidebar.hostUpdate.confirmMessage", { version: latestVersion }),
-          ...hosts.map(({ label, version }) =>
-            t("sidebar.hostUpdate.hostVersion", {
-              host: label,
-              current: version,
-              latest: latestVersion,
-            }),
-          ),
-        ];
+  const daemonLines = describeHostSection(
+    t,
+    hosts.filter(({ kind }) => kind === "daemon"),
+    t("sidebar.hostUpdate.confirmMessage", { version: latest.daemon }),
+    latest.daemon,
+  );
+  const desktopLines = describeHostSection(
+    t,
+    hosts.filter(({ kind }) => kind === "desktopApp"),
+    t("sidebar.hostUpdate.desktopConfirmMessage", { version: latest.desktop }),
+    latest.desktop,
+  );
   const appLines =
     appUpdate === null
       ? []
@@ -64,52 +82,122 @@ function describePlan(
           }),
           t("sidebar.hostUpdate.appRestartNote"),
         ];
-  return [...hostLines, ...appLines].join("\n");
+  return [daemonLines, desktopLines, appLines]
+    .filter((lines) => lines.length > 0)
+    .map((lines) => lines.join("\n"))
+    .join("\n\n");
 }
 
-function useOutdatedHosts(): { targets: HostTarget[]; latestVersion: string | null } {
+function toUpdateTarget(
+  host: HostProfile,
+  input: Parameters<typeof resolveHostUpdateKind>[0],
+): HostTarget[] {
+  const kind = resolveHostUpdateKind(input);
+  const version = input.serverInfo?.version ?? null;
+  return kind !== null && version !== null ? [{ ...host, version, kind }] : [];
+}
+
+function useOutdatedHosts(): {
+  targets: HostTarget[];
+  latestDaemonVersion: string | null;
+  latestDesktopVersion: string | null;
+} {
   const hosts = useHosts();
   const ids = useMemo(() => hosts.map(({ serverId }) => serverId), [hosts]);
   const statuses = useHostRuntimeConnectionStatuses(ids);
-  const latestVersion = useLatestDaemonRelease();
-  const versions = useSessionStore(
-    useShallow((state) =>
-      hosts.map(({ serverId }) => {
-        const serverInfo = state.sessions[serverId]?.serverInfo;
-        return canBatchUpdateDaemon(statuses.get(serverId) ?? "idle", serverInfo)
-          ? (serverInfo?.version ?? null)
-          : null;
-      }),
+  const latestDaemonVersion = useLatestDaemonRelease();
+  const latestDesktopVersion = useLatestDesktopRelease();
+  const localDaemon = useLocalDaemonServerIdState();
+  // Until the local server id is known, this app's own host could pass as a remote desktop host.
+  const localResolved = localDaemon.status === "resolved";
+  const localServerId = localDaemon.status === "resolved" ? localDaemon.serverId : null;
+  // useShallow compares elements with Object.is, so return the stored references, not new objects.
+  const serverInfos = useSessionStore(
+    useShallow((state): (DaemonServerInfo | null)[] =>
+      hosts.map(({ serverId }) => state.sessions[serverId]?.serverInfo ?? null),
     ),
   );
   const targets = useMemo(
     () =>
-      hosts.flatMap((host, index) => {
-        const version = versions[index] ?? null;
-        return version !== null && isDaemonBehind(version, latestVersion)
-          ? [{ ...host, version }]
-          : [];
-      }),
-    [hosts, versions, latestVersion],
+      hosts.flatMap((host, index) =>
+        toUpdateTarget(host, {
+          status: statuses.get(host.serverId) ?? "idle",
+          serverInfo: serverInfos[index],
+          isLocalDaemon: host.serverId === localServerId,
+          latestDaemonVersion,
+          latestDesktopVersion: localResolved ? latestDesktopVersion : null,
+        }),
+      ),
+    [
+      hosts,
+      statuses,
+      serverInfos,
+      localResolved,
+      localServerId,
+      latestDaemonVersion,
+      latestDesktopVersion,
+    ],
   );
-  return { targets, latestVersion };
+  return { targets, latestDaemonVersion, latestDesktopVersion };
 }
 
-function updateOneHost(t: Translate, { serverId }: { serverId: string }) {
+function requireOnlineClient(t: Translate, serverId: string) {
   const snapshot = getHostRuntimeStore().getSnapshot(serverId);
   if (snapshot?.connectionStatus !== "online" || !snapshot.client) {
     throw new Error(t("settings.host.daemon.update.offlineMessage"));
   }
-  if (!canBatchUpdateDaemon("online", snapshot.client.getLastServerInfoMessage())) {
+  return snapshot.client;
+}
+
+function updateOneHost(t: Translate, { serverId }: { serverId: string }) {
+  const client = requireOnlineClient(t, serverId);
+  if (!canBatchUpdateDaemon("online", client.getLastServerInfoMessage())) {
     throw new Error(t("settings.host.daemon.update.unavailableMessage"));
   }
-  return updateConnectedDaemon(serverId, snapshot.client, crypto.randomUUID());
+  return updateConnectedDaemon(serverId, client, crypto.randomUUID());
+}
+
+// The host is down while its installer runs and the runtime may replace its client, so read it fresh each time.
+function readHostVersion(serverId: string): string | null {
+  const snapshot = getHostRuntimeStore().getSnapshot(serverId);
+  return snapshot?.connectionStatus === "online"
+    ? (snapshot.client?.getLastServerInfoMessage()?.version ?? null)
+    : null;
+}
+
+function describeDesktopRefusal(
+  t: Translate,
+  refusal: DesktopAppUpdateRefusal,
+  error: string | null,
+): string {
+  switch (refusal) {
+    case "notRunning":
+      return t("sidebar.hostUpdate.desktopNotRunning");
+    case "upToDate":
+      return t("sidebar.hostUpdate.desktopUpToDate");
+    case "failed":
+      return error ?? t("sidebar.hostUpdate.desktopFailed");
+  }
+}
+
+function updateOneDesktopApp(t: Translate, { serverId }: { serverId: string }) {
+  const client = requireOnlineClient(t, serverId);
+  return updateDesktopAppHost({
+    requestUpdate: () => client.requestDesktopAppUpdate(),
+    readVersion: () => readHostVersion(serverId),
+    describeRefusal: (refusal, error) => describeDesktopRefusal(t, refusal, error),
+    timeoutMessage: t("sidebar.hostUpdate.desktopTimedOut"),
+  });
+}
+
+function updateOneTarget(t: Translate, host: HostTarget) {
+  return host.kind === "desktopApp" ? updateOneDesktopApp(t, host) : updateOneHost(t, host);
 }
 
 export function useBatchHostUpdate() {
   const { t } = useTranslation();
   const toast = useSidebarAppToast();
-  const { targets, latestVersion } = useOutdatedHosts();
+  const { targets, latestDaemonVersion, latestDesktopVersion } = useOutdatedHosts();
   const appUpdater = useDesktopAppUpdater();
   const appUpdate = resolvePendingAppUpdate(appUpdater.status, appUpdater.availableUpdate);
   const [pending, setPending] = useState(false);
@@ -136,9 +224,9 @@ export function useBatchHostUpdate() {
       durationMs: null,
       testID: "sidebar-host-update-progress",
     });
-    const results = await updateSelectedDaemons(targets, (host) => updateOneHost(t, host)).finally(
-      dismissProgress,
-    );
+    const results = await updateSelectedDaemons(targets, (host) =>
+      updateOneTarget(t, host),
+    ).finally(dismissProgress);
     const updated = results.updated.map(({ label, version }) => `${label} (${version})`);
     const success = updated.length
       ? t("sidebar.hostUpdate.updated", { hosts: updated.join(", ") })
@@ -171,7 +259,12 @@ export function useBatchHostUpdate() {
     try {
       const confirmed = await confirmDialog({
         title: actionLabel,
-        message: describePlan(t, targets, latestVersion, appUpdate),
+        message: describePlan(
+          t,
+          targets,
+          { daemon: latestDaemonVersion, desktop: latestDesktopVersion },
+          appUpdate,
+        ),
         confirmLabel: actionLabel,
         cancelLabel: t("common.actions.cancel"),
       });
