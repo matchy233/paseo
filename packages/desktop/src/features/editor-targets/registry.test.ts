@@ -139,6 +139,10 @@ class FakeEditorTargets implements EditorTargetRuntime {
   }
 }
 
+function targetId(target: { id: string }): string {
+  return target.id;
+}
+
 describe("editor target registry", () => {
   it("lists installed target implementations in registration order", async () => {
     const runtime = new FakeEditorTargets();
@@ -600,5 +604,77 @@ describe("editor target registry", () => {
       "Path does not exist: /repo/missing.csv",
     );
     expect(runtime.openedPaths).toEqual([]);
+  });
+
+  describe("remote SSH workspaces", () => {
+    it("lists only installed editors that can open an SSH folder", async () => {
+      const runtime = new FakeEditorTargets();
+      runtime.installCommand("code");
+      runtime.installCommand("webstorm");
+      runtime.installCommand("zed");
+
+      const targets = await listAvailableEditorTargets(
+        runtime,
+        [vscodeTarget, webstormTarget, zedTarget, fileManagerTarget],
+        { remote: true },
+      );
+
+      expect(targets.map(targetId)).toEqual(["vscode", "zed"]);
+    });
+
+    it("opens the remote folder in VS Code and Cursor through a vscode-remote URI", async () => {
+      const runtime = new FakeEditorTargets();
+      runtime.installCommand("code");
+      runtime.installCommand("cursor");
+
+      for (const editorId of ["vscode", "cursor"]) {
+        await openEditorTarget(
+          { editorId, workspacePath: "/srv/my repo", sshHost: "dev-box" },
+          runtime,
+          [vscodeTarget, cursorTarget],
+        );
+      }
+
+      const uri = "vscode-remote://ssh-remote+dev-box/srv/my%20repo";
+      expect(runtime.launches).toEqual([
+        { command: "/bin/code", args: ["--folder-uri", uri] },
+        { command: "/bin/cursor", args: ["--folder-uri", uri] },
+      ]);
+    });
+
+    it("opens the remote folder in Zed through an ssh URI without checking local paths", async () => {
+      const runtime = new FakeEditorTargets();
+      runtime.installCommand("zed");
+
+      await openEditorTarget(
+        { editorId: "zed", workspacePath: "/srv/repo", sshHost: "me@dev-box" },
+        runtime,
+        [zedTarget],
+      );
+
+      expect(runtime.launches).toEqual([
+        { command: "/bin/zed", args: ["ssh://me@dev-box/srv/repo"] },
+      ]);
+    });
+
+    it("refuses editors without SSH remoting and relative remote paths", async () => {
+      const runtime = new FakeEditorTargets();
+      runtime.installCommand("webstorm");
+      runtime.installCommand("zed");
+
+      await expect(
+        openEditorTarget(
+          { editorId: "webstorm", workspacePath: "/srv/repo", sshHost: "h" },
+          runtime,
+          [webstormTarget],
+        ),
+      ).rejects.toThrow("WebStorm cannot open a remote SSH workspace");
+      await expect(
+        openEditorTarget({ editorId: "zed", workspacePath: "repo", sshHost: "h" }, runtime, [
+          zedTarget,
+        ]),
+      ).rejects.toThrow("absolute");
+      expect(runtime.launches).toEqual([]);
+    });
   });
 });
