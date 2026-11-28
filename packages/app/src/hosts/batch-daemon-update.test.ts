@@ -2,9 +2,65 @@ import { expect, test } from "vitest";
 import {
   canBatchUpdateDaemon,
   isDaemonBehind,
+  resolveHostUpdateKind,
   shouldOfferDaemonUpdate,
   updateSelectedDaemons,
 } from "./batch-daemon-update";
+
+const desktopHost = {
+  status: "online",
+  serverInfo: {
+    version: "0.18.1-matchy.2",
+    desktopManaged: true,
+    features: { desktopAppUpdate: true },
+  },
+  isLocalDaemon: false,
+  latestDaemonVersion: "0.18.1",
+  latestDesktopVersion: "0.18.1-matchy.3",
+} as const;
+
+function desktopHostAt(version: string, latestDesktopVersion: string | null) {
+  return {
+    ...desktopHost,
+    serverInfo: { ...desktopHost.serverInfo, version },
+    latestDesktopVersion,
+  };
+}
+
+test("a remote desktop app is offered when it is behind the fork's latest release", () => {
+  expect(resolveHostUpdateKind(desktopHost)).toBe("desktopApp");
+  expect(resolveHostUpdateKind(desktopHostAt("0.18.1-matchy.3", "0.18.1-matchy.3"))).toBeNull();
+  expect(resolveHostUpdateKind(desktopHostAt("0.18.1-matchy.9", "0.18.1-matchy.10"))).toBe(
+    "desktopApp",
+  );
+  expect(resolveHostUpdateKind(desktopHostAt("0.18.2-matchy.1", "0.18.1-matchy.3"))).toBeNull();
+  expect(resolveHostUpdateKind({ ...desktopHost, latestDesktopVersion: null })).toBeNull();
+});
+
+test("a desktop host is not offered without the flag, offline, or when it is this app's own daemon", () => {
+  const upstreamDesktop = { version: "0.18.1", desktopManaged: true, features: {} };
+  expect(
+    resolveHostUpdateKind({
+      ...desktopHost,
+      serverInfo: upstreamDesktop,
+      latestDesktopVersion: "0.18.1-matchy.3",
+    }),
+  ).toBeNull();
+  expect(resolveHostUpdateKind({ ...desktopHost, status: "offline" })).toBeNull();
+  expect(resolveHostUpdateKind({ ...desktopHost, isLocalDaemon: true })).toBeNull();
+  expect(resolveHostUpdateKind({ ...desktopHost, serverInfo: null })).toBeNull();
+});
+
+test("an npm host is still compared with the npm release only", () => {
+  const npmHost = {
+    ...desktopHost,
+    serverInfo: { version: "0.17.6", features: { daemonSelfUpdate: true } },
+  };
+  expect(resolveHostUpdateKind(npmHost)).toBe("daemon");
+  expect(resolveHostUpdateKind({ ...npmHost, latestDesktopVersion: null })).toBe("daemon");
+  expect(resolveHostUpdateKind({ ...npmHost, isLocalDaemon: true })).toBe("daemon");
+  expect(resolveHostUpdateKind({ ...npmHost, latestDaemonVersion: "0.17.6" })).toBeNull();
+});
 
 test("only connected hosts that support self-update qualify", () => {
   const npmDaemon = { features: { daemonSelfUpdate: true } };
