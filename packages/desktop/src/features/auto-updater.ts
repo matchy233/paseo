@@ -20,6 +20,8 @@ import {
   type RuntimeUpdateInfo,
 } from "./app-update-service.js";
 import { createAppUpdatePacing } from "./app-update-pacing.js";
+// FORK(fork-beta-channel)
+import { updaterChannelFor } from "./fork-update-channel.js";
 import {
   rolloutBucket,
   type AppReleaseChannel,
@@ -291,8 +293,10 @@ class ElectronAppUpdateRuntime implements AppUpdateRuntime {
     // Electron's built-in handler would install an older download without checking
     // whether a newer release has superseded it.
     autoUpdater.autoInstallOnAppQuit = false;
-    autoUpdater.allowPrerelease = input.releaseChannel === "beta";
-    autoUpdater.channel = input.releaseChannel === "beta" ? "beta" : "latest";
+    // FORK(fork-beta-channel): fork tags are -matchy.N, so Beta uses the "matchy" channel
+    const { allowPrerelease, channel } = updaterChannelFor(input.releaseChannel);
+    autoUpdater.allowPrerelease = allowPrerelease;
+    autoUpdater.channel = channel;
     autoUpdater.allowDowngrade = false;
     autoUpdater.isUserWithinRollout = async (info) => {
       try {
