@@ -2300,6 +2300,33 @@ export const DaemonUpdateRequestMessageSchema = z.object({
   requestId: z.string(),
 });
 
+// FORK(desktop-remote-update)
+export const DaemonDesktopAppUpdateRequestSchema = z.object({
+  type: z.literal("daemon.desktop_app.update.request"),
+  requestId: z.string(),
+});
+export const DesktopAppUpdaterRegisterRequestSchema = z.object({
+  type: z.literal("desktop.app_updater.register.request"),
+  requestId: z.string(),
+});
+export const DesktopAppUpdaterExecuteResponseSchema = z.object({
+  type: z.literal("desktop.app_updater.execute.response"),
+  payload: z.object({
+    requestId: z.string(),
+    status: z.string(), // "accepted" | "up_to_date" | "failed"
+    targetVersion: z.string().nullable(),
+    error: z.string().nullable(),
+  }),
+});
+
+export type DaemonDesktopAppUpdateRequest = z.infer<typeof DaemonDesktopAppUpdateRequestSchema>;
+export type DesktopAppUpdaterRegisterRequest = z.infer<
+  typeof DesktopAppUpdaterRegisterRequestSchema
+>;
+export type DesktopAppUpdaterExecuteResponse = z.infer<
+  typeof DesktopAppUpdaterExecuteResponseSchema
+>;
+
 export const AgentTimelineCursorSchema = z.object({
   epoch: z.string(),
   seq: z.number().int().nonnegative(),
@@ -4059,6 +4086,10 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   ShutdownServerRequestMessageSchema,
   RestartServerRequestMessageSchema,
   DaemonUpdateRequestMessageSchema,
+  // FORK(desktop-remote-update)
+  DaemonDesktopAppUpdateRequestSchema,
+  DesktopAppUpdaterRegisterRequestSchema,
+  DesktopAppUpdaterExecuteResponseSchema,
   FetchAgentTimelineRequestMessageSchema,
   AgentTimelineSearchRequestMessageSchema,
   AgentTimelineListPromptsRequestMessageSchema,
@@ -4550,6 +4581,9 @@ export const ServerInfoStatusPayloadSchema = z
         daemonDiagnostics: z.boolean().optional(),
         // COMPAT(daemonSelfUpdate): added in v0.1.93, remove gate after 2026-12-13.
         daemonSelfUpdate: z.boolean().optional(),
+        // FORK(desktop-remote-update)
+        // COMPAT(desktopAppUpdate): added after v0.18.1-matchy.3, remove gate after 2027-05-28.
+        desktopAppUpdate: z.boolean().optional(),
         // COMPAT(terminalsSurviveRestart): added in v0.12.0, remove gate after 2027-04-21.
         terminalsSurviveRestart: z.boolean().optional(),
         // COMPAT(agentForkContext): added in v0.1.102, remove gate after 2026-12-28.
@@ -8053,6 +8087,32 @@ export const DaemonUpdateResponseSchema = z.object({
 
 export type DaemonUpdateResponse = z.infer<typeof DaemonUpdateResponseSchema>;
 
+// FORK(desktop-remote-update)
+export const DaemonDesktopAppUpdateResponseSchema = z.object({
+  type: z.literal("daemon.desktop_app.update.response"),
+  payload: z.object({
+    requestId: z.string(),
+    status: z.string(), // "accepted" | "no_desktop_client" | "up_to_date" | "failed"
+    targetVersion: z.string().nullable(),
+    error: z.string().nullable(),
+  }),
+});
+export const DesktopAppUpdaterRegisterResponseSchema = z.object({
+  type: z.literal("desktop.app_updater.register.response"),
+  payload: z.object({ requestId: z.string(), subscriptionId: z.string() }),
+});
+export const DesktopAppUpdaterExecuteRequestSchema = z.object({
+  type: z.literal("desktop.app_updater.execute.request"),
+  subscriptionId: z.string().optional(), // set by the owned subscription that delivers it
+  requestId: z.string(),
+});
+
+export type DaemonDesktopAppUpdateResponse = z.infer<typeof DaemonDesktopAppUpdateResponseSchema>;
+export type DesktopAppUpdaterRegisterResponse = z.infer<
+  typeof DesktopAppUpdaterRegisterResponseSchema
+>;
+export type DesktopAppUpdaterExecuteRequest = z.infer<typeof DesktopAppUpdaterExecuteRequestSchema>;
+
 export const DaemonUpdateProgressMessageSchema = z.object({
   type: z.literal("daemon.update.progress"),
   payload: z.object({
@@ -8684,6 +8744,10 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   LoopStopResponseSchema,
   DaemonUpdateProgressMessageSchema,
   DaemonUpdateResponseSchema,
+  // FORK(desktop-remote-update)
+  DaemonDesktopAppUpdateResponseSchema,
+  DesktopAppUpdaterRegisterResponseSchema,
+  DesktopAppUpdaterExecuteRequestSchema,
 ]);
 
 export type SessionOutboundMessage = z.infer<typeof SessionOutboundMessageSchema>;
