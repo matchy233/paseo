@@ -4,7 +4,12 @@ import { Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
-import { canBatchUpdateDaemon, updateSelectedDaemons } from "@/hosts/batch-daemon-update";
+import {
+  canBatchUpdateDaemon,
+  isDaemonBehind,
+  updateSelectedDaemons,
+} from "@/hosts/batch-daemon-update";
+import { useLatestDaemonRelease } from "@/hosts/latest-daemon-release";
 import {
   getHostRuntimeStore,
   useHostRuntimeConnectionStatuses,
@@ -21,15 +26,26 @@ export function useBatchHostUpdate() {
   const hosts = useHosts();
   const ids = useMemo(() => hosts.map(({ serverId }) => serverId), [hosts]);
   const statuses = useHostRuntimeConnectionStatuses(ids);
-  const targets = useSessionStore(
+  const latestVersion = useLatestDaemonRelease();
+  const versions = useSessionStore(
     useShallow((state) =>
-      hosts.filter(({ serverId }) =>
-        canBatchUpdateDaemon(
-          statuses.get(serverId) ?? "idle",
-          state.sessions[serverId]?.serverInfo,
-        ),
-      ),
+      hosts.map(({ serverId }) => {
+        const serverInfo = state.sessions[serverId]?.serverInfo;
+        return canBatchUpdateDaemon(statuses.get(serverId) ?? "idle", serverInfo)
+          ? (serverInfo?.version ?? null)
+          : null;
+      }),
     ),
+  );
+  const targets = useMemo(
+    () =>
+      hosts.flatMap((host, index) => {
+        const version = versions[index] ?? null;
+        return version !== null && isDaemonBehind(version, latestVersion)
+          ? [{ ...host, version }]
+          : [];
+      }),
+    [hosts, versions, latestVersion],
   );
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
@@ -40,14 +56,20 @@ export function useBatchHostUpdate() {
     if (pendingRef.current || targets.length === 0) return;
     pendingRef.current = true;
     setPending(true);
-    const title = t("sidebar.hostUpdate.action");
+    const title = t("sidebar.hostUpdate.action", { count: targets.length });
 
     try {
       const confirmed = await confirmDialog({
         title,
         message: [
-          t("sidebar.hostUpdate.confirmMessage"),
-          ...targets.map(({ label }) => label),
+          t("sidebar.hostUpdate.confirmMessage", { version: latestVersion }),
+          ...targets.map(({ label, version }) =>
+            t("sidebar.hostUpdate.hostVersion", {
+              host: label,
+              current: version,
+              latest: latestVersion,
+            }),
+          ),
         ].join("\n"),
         confirmLabel: title,
         cancelLabel: t("common.actions.cancel"),
@@ -103,7 +125,9 @@ export function useBatchHostUpdate() {
   return {
     visible: pending || targets.length > 0,
     pending,
-    label: t(pending ? "sidebar.hostUpdate.pending" : "sidebar.hostUpdate.action"),
+    label: pending
+      ? t("sidebar.hostUpdate.pending")
+      : t("sidebar.hostUpdate.action", { count: targets.length }),
     onPress: () => void updateAll(),
   };
 }
