@@ -1,4 +1,5 @@
-const versionPattern = /^(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$/;
+// FORK(matchy-version): Expo evaluates the native version during desktop web export.
+const versionPattern = /^(\d+)\.(\d+)\.(\d+)(?:-(?:beta\.(\d+)|matchy\.(?:0|[1-9]\d*)))?$/;
 const stableIosBuildSlot = 999;
 const FDROID_ABI_VERSION_CODE_SUFFIXES = {
   "armeabi-v7a": 1,
