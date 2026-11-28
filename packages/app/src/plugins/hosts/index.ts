@@ -1,6 +1,7 @@
 import { createPaseoApi, type PaseoApi } from "@getpaseo/client";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { PluginHostSummary } from "@getpaseo/plugin/client";
+import { callPluginRpc } from "@getpaseo/plugin/client/host"; // FORK(cost-multi-host)
 
 export interface PluginHostsSource {
   getHosts(): readonly { serverId: string; label: string }[];
@@ -72,6 +73,30 @@ export function createPluginHosts(source: PluginHostsSource, signal: AbortSignal
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
+      };
+    },
+    // FORK(cost-multi-host): the loader supplies the plugin ID from the calling installation.
+    getPluginRpc(
+      pluginId: string,
+      serverId: string,
+    ): ReturnType<typeof import("@getpaseo/plugin/client").getPluginRpc> {
+      const client = resolve(serverId);
+      return async (contract, input) => {
+        if (resolve(serverId) !== client) {
+          throw new Error(`Paseo connection changed; call getPluginRpc again: ${serverId}`);
+        }
+        return new Promise((resolveOutput, reject) => {
+          const stopRpc = () => reject(new Error("Plugin has stopped"));
+          signal.addEventListener("abort", stopRpc, { once: true });
+          const response = callPluginRpc(
+            contract,
+            (method, value) => client.invokePluginRpc(pluginId, method, value),
+            input,
+          );
+          void response
+            .finally(() => signal.removeEventListener("abort", stopRpc))
+            .then(resolveOutput, reject);
+        });
       };
     },
     getPaseoClient(serverId: string): PaseoApi {

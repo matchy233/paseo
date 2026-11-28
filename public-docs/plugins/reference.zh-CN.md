@@ -3131,6 +3131,22 @@ export function HostAgents({ theme }: Pick<PluginSurfaceProps, "theme">): ReactE
 插件是受信任的应用代码；跨主机访问是有意设计的。摘要中不包含连接 URL 或凭据，借用的 API 也不提供连接
 生命周期控制。请参阅[主机 Agent 示例](https://github.com/getpaseo/paseo/tree/main/plugin-examples/hosts)。
 
+<!-- FORK(cost-multi-host) -->
+
+#### 在另一台主机上调用插件自己的 RPC {#call-your-plugins-rpc-on-another-host}
+
+在 Matchy fork 中，从 `@getpaseo/plugin/client` 导入 `getPluginRpc`，用
+`await getPluginRpc(serverId)(contract, input)` 调用目标 daemon 上相同安装 ID 的插件。
+返回值按契约的 output schema 校验。目标主机必须在线，并以该 ID 运行你的插件。
+
+- 主机 ID 未知时抛出 `Unknown Paseo host: <serverId>`。
+- 主机离线时抛出 `Paseo host is disconnected: <serverId>`。
+- 目标主机上的插件未安装或已停止时，RPC 会返回 rejected Promise，错误消息以
+  `Request failed: Plugin is not available: <pluginId>` 开头。
+
+请在执行操作时获取调用函数，以便使用当前连接。发起调用的插件实例停止时，尚未完成的调用会被拒绝。
+如果 bundle 也在官方应用中运行，请先用 `typeof getPluginRpc === "function"` 检查该函数是否存在。
+
 ## 添加插件特有的后端行为 {#add-plugin-specific-backend-behavior}
 
 插件 RPC 只用于不属于普通 Paseo 操作的工作：读取厂商 API、访问 daemon 本地资源，或者让凭据不经过客户端。
