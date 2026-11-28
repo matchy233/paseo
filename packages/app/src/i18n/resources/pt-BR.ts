@@ -1433,9 +1433,11 @@ export const ptBR: TranslationResources = {
       moreActions: "Mais ações",
     },
     hostUpdate: {
-      action: "Atualizar todos os hosts",
+      action_one: "Atualizar {{count}} host",
+      action_other: "Atualizar {{count}} hosts",
       confirmMessage:
-        "Atualizar os hosts abaixo para a versão mais recente do daemon? O daemon será reiniciado em cada host, mesmo nos que já usam essa versão.",
+        "Atualizar o daemon destes hosts para {{version}}? Cada um reinicia o seu daemon.",
+      hostVersion: "{{host}}: {{current}} → {{latest}}",
       pending: "Atualizando hosts…",
       updated: "Atualizados: {{hosts}}",
       failed: "Não foi possível atualizar alguns hosts",
