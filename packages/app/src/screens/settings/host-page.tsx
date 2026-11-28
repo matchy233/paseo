@@ -55,7 +55,9 @@ import { useSessionStore } from "@/stores/session-store";
 import { settingsStyles } from "@/styles/settings";
 import type { HostConnection, HostProfile } from "@/types/host-connection";
 import { confirmDialog } from "@/utils/confirm-dialog";
-import { isVersionMismatch } from "@/desktop/updates/desktop-updates";
+// FORK(host-update-indicator): remote hosts compare with npm latest, not the -matchy.N app version
+import { shouldOfferDaemonUpdate } from "@/hosts/batch-daemon-update";
+import { useLatestDaemonRelease } from "@/hosts/latest-daemon-release";
 import { resolveAppVersion } from "@/utils/app-version";
 import { formatConnectionStatus, getConnectionStatusTone } from "@/utils/daemons";
 import { HostRefusalAlert } from "@/hosts/host-refusal-alert";
@@ -608,7 +610,7 @@ function UpdateDaemonCard({ host }: { host: HostProfile }) {
   );
 
   const appVersion = resolveAppVersion();
-  const hasVersionMismatch = isVersionMismatch(appVersion, daemonVersion);
+  const latestVersion = useLatestDaemonRelease();
 
   useEffect(() => {
     return () => {
@@ -714,7 +716,13 @@ function UpdateDaemonCard({ host }: { host: HostProfile }) {
       });
   }, [daemonClient, host.label, host.serverId, isHostConnected, t]);
 
-  const shouldShowUpdate = hasVersionMismatch && (supportsSelfUpdate || desktopManaged);
+  const shouldShowUpdate = shouldOfferDaemonUpdate({
+    appVersion,
+    daemonVersion,
+    latestVersion,
+    desktopManaged,
+    supportsSelfUpdate,
+  });
   if (!shouldShowUpdate && updateState.status !== "complete") {
     return null;
   }
