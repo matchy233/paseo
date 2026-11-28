@@ -107,11 +107,12 @@ contextBridge.exposeInMainWorld("paseoDesktop", {
     openUrl: (url: string) => ipcRenderer.invoke("paseo:opener:openUrl", url),
   },
   editor: {
-    listTargets: (input?: { workspacePath?: string }) =>
+    listTargets: (input?: { workspacePath?: string; remote?: boolean }) =>
       ipcRenderer.invoke("paseo:editor:listTargets", input),
     openTarget: (input: {
       editorId: string;
       workspacePath: string;
+      sshHost?: string;
       filePath?: string;
       line?: number;
       column?: number;

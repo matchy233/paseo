@@ -23,6 +23,13 @@ export interface EditorTargetLaunchInput {
   column?: number;
 }
 
+export interface EditorTargetRemoteLaunchInput {
+  /** SSH destination as the editor resolves it: an `~/.ssh/config` alias or `[user@]host`. */
+  sshHost: string;
+  /** Absolute path on the remote machine. */
+  path: string;
+}
+
 export interface EditorTargetRuntime {
   readonly platform: NodeJS.Platform;
   readonly env: NodeJS.ProcessEnv;
@@ -58,4 +65,6 @@ export interface EditorTarget {
    */
   supportsWorkspace?(workspacePath: string, runtime: EditorTargetRuntime): Promise<boolean>;
   launch(input: EditorTargetLaunchInput, runtime: EditorTargetRuntime): Promise<void>;
+  /** Present only on editors that can open a folder on another machine over SSH. */
+  launchRemote?(input: EditorTargetRemoteLaunchInput, runtime: EditorTargetRuntime): Promise<void>;
 }
