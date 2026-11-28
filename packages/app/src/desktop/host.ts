@@ -74,13 +74,17 @@ export interface DesktopEditorTargetDescriptor {
 export interface DesktopEditorOpenTargetInput {
   editorId: string;
   workspacePath: string;
+  sshHost?: string;
   filePath?: string;
   line?: number;
   column?: number;
 }
 
 export interface DesktopEditorBridge {
-  listTargets?: (input?: { workspacePath?: string }) => Promise<DesktopEditorTargetDescriptor[]>;
+  listTargets?: (input?: {
+    workspacePath?: string;
+    remote?: boolean;
+  }) => Promise<DesktopEditorTargetDescriptor[]>;
   openTarget?: (input: DesktopEditorOpenTargetInput) => Promise<void>;
 }
 
