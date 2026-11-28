@@ -2,6 +2,7 @@ import type { PaseoApi } from "@getpaseo/client";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { PluginHostSummary } from "@getpaseo/plugin/client";
 import { createHostServerChannel, createServerPaseoApi } from "../server-channel";
+import { callPluginRpc } from "@getpaseo/plugin/client/host"; // FORK(cost-multi-host)
 
 export interface PluginHostsSource {
   getHosts(): readonly { serverId: string; label: string }[];
@@ -27,7 +28,7 @@ export function createPluginHosts(source: PluginHostsSource, signal: AbortSignal
     }));
   }
 
-  function assertOnlineHost(serverId: string): void {
+  function requireOnlineHostClient(serverId: string): DaemonClient {
     if (signal.aborted) throw new Error("Plugin has stopped");
     if (!source.getHosts().some((host) => host.serverId === serverId)) {
       throw new Error(`Unknown Paseo host: ${serverId}`);
@@ -36,6 +37,7 @@ export function createPluginHosts(source: PluginHostsSource, signal: AbortSignal
     if (host?.connectionStatus !== "online" || !host.client) {
       throw new Error(`Paseo host is disconnected: ${serverId}`);
     }
+    return host.client;
   }
 
   function refresh() {
@@ -76,8 +78,32 @@ export function createPluginHosts(source: PluginHostsSource, signal: AbortSignal
         listeners.delete(listener);
       };
     },
+    // FORK(cost-multi-host): the loader supplies the plugin ID from the calling installation.
+    getPluginRpc(
+      pluginId: string,
+      serverId: string,
+    ): ReturnType<typeof import("@getpaseo/plugin/client").getPluginRpc> {
+      const client = requireOnlineHostClient(serverId);
+      return async (contract, input) => {
+        if (requireOnlineHostClient(serverId) !== client) {
+          throw new Error(`Paseo connection changed; call getPluginRpc again: ${serverId}`);
+        }
+        return new Promise((resolveOutput, reject) => {
+          const stopRpc = () => reject(new Error("Plugin has stopped"));
+          signal.addEventListener("abort", stopRpc, { once: true });
+          const response = callPluginRpc(
+            contract,
+            (method, value) => client.invokePluginRpc(pluginId, method, value),
+            input,
+          );
+          void response
+            .finally(() => signal.removeEventListener("abort", stopRpc))
+            .then(resolveOutput, reject);
+        });
+      };
+    },
     getPaseoClient(serverId: string): PaseoApi {
-      assertOnlineHost(serverId);
+      requireOnlineHostClient(serverId);
       const existing = clients.get(serverId);
       if (existing) return existing.api;
       const lifetime = new AbortController();
