@@ -3248,6 +3248,17 @@ export const zhCN: TranslationResources = {
       password: {
         guidance: "移除此主机，然后使用此守护进程要求的密码重新添加。",
       },
+      sshDestination: {
+        title: "在编辑器中打开",
+        label: "SSH 目标",
+        hint: "本地编辑器通过 SSH 连接这台主机时使用的地址，例如 ~/.ssh/config 里的别名或 user@host。VS Code、Cursor 和 Zed 用它打开这台主机上的 workspace。",
+        notSet: "未设置",
+        editLabel: "编辑 SSH 目标",
+        modalTitle: "SSH 目标",
+        placeholder: "my-dev-host",
+        submit: "保存",
+        invalid: "请输入不含空格且不以短横线开头的主机",
+      },
       appearance: {
         title: "外观",
         name: {
