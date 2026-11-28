@@ -1417,6 +1417,13 @@ export const ko: TranslationResources = {
       confirmMessage:
         "아래 호스트의 데몬을 {{version}}(으)로 업데이트할까요? 각 호스트의 데몬이 다시 시작됩니다.",
       hostVersion: "{{host}}: {{current}} → {{latest}}",
+      appAction: "이 앱 업데이트",
+      appAndHostsAction_one: "이 앱과 호스트 {{count}}대 업데이트",
+      appAndHostsAction_other: "이 앱과 호스트 {{count}}대 업데이트",
+      appVersion: "이 앱: {{current}} → {{latest}}",
+      appRestartNote: "업데이트를 설치하면 이 앱이 다시 시작됩니다.",
+      appPending: "이 앱 업데이트 중…",
+      appSkipped: "호스트 업데이트가 실패하여 이 앱은 업데이트되지 않았습니다.",
       pending: "호스트 업데이트 중…",
       updated: "업데이트됨: {{hosts}}",
       failed: "일부 호스트를 업데이트하지 못했습니다",
