@@ -282,4 +282,36 @@ describe("planWorkspaceOpenTargets", () => {
 
     expect(targets.map((target) => target.id)).toEqual(["github"]);
   });
+
+  it("plans a remote workspace as an SSH folder open when the host has an SSH destination", () => {
+    const targets = planWorkspaceOpenTargets({
+      workspaceDirectory: "/srv/repo",
+      activeFile: { path: "src/app.ts", lineStart: 3 },
+      desktopTargets: [desktopTargets[0]],
+      canUseDesktopBridge: true,
+      isLocalExecution: false,
+      sshHost: "dev-box",
+    });
+
+    expect(targets).toMatchObject([
+      {
+        source: "desktop",
+        id: "vscode",
+        openInput: { editorId: "vscode", workspacePath: "/srv/repo", sshHost: "dev-box" },
+      },
+    ]);
+    expect(targets[0]).not.toHaveProperty("openInput.filePath");
+  });
+
+  it("plans nothing for a remote workspace without an SSH destination", () => {
+    expect(
+      planWorkspaceOpenTargets({
+        workspaceDirectory: "/srv/repo",
+        desktopTargets,
+        canUseDesktopBridge: true,
+        isLocalExecution: false,
+        sshHost: null,
+      }),
+    ).toEqual([]);
+  });
 });
