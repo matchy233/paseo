@@ -23,6 +23,7 @@ import {
 import type { EditingTextInputHandle } from "@/components/ui/text-input";
 import { DaemonConnectionTestError } from "@/utils/test-daemon-connection";
 import { AdaptiveModalSheet, type SheetHeader } from "@/components/adaptive-modal-sheet";
+import { SshAliasSuggestions } from "@/hosts/ssh-alias-suggestions";
 
 const FLEX_ONE_STYLE = { flex: 1 } as const;
 const ThemedTerminal = withUnistyles(Terminal);
@@ -105,10 +106,12 @@ export function AddRemoteSshHostModal({
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [targetQuery, setTargetQuery] = useState("");
   const header = useMemo<SheetHeader>(() => ({ title: t("pairing.remoteSsh.title") }), [t]);
 
   const clear = useCallback(() => {
     targetRef.current = "";
+    setTargetQuery("");
     passwordRef.current = "";
     inputRef.current?.replaceText("");
     passwordInputRef.current?.replaceText("");
@@ -172,6 +175,14 @@ export function AddRemoteSshHostModal({
   }, [clear, hosts, isSaving, onClose, onSaved, probeAndUpsertRemoteSshConnection, t]);
   const handleTargetChange = useCallback((value: string) => {
     targetRef.current = value;
+    setTargetQuery(value);
+  }, []);
+  const handlePickAlias = useCallback((alias: string) => {
+    const target = `ssh://${alias}`;
+    targetRef.current = target;
+    setTargetQuery(target);
+    inputRef.current?.replaceText(target);
+    setErrorMessage("");
   }, []);
   const handlePasswordChange = useCallback((value: string) => {
     passwordRef.current = value;
@@ -230,6 +241,7 @@ export function AddRemoteSshHostModal({
           onSubmitEditing={handleSubmit}
         />
       </Field>
+      <SshAliasSuggestions query={targetQuery} onPick={handlePickAlias} />
       <Field label={t("pairing.remoteSsh.fields.password")} testID="remote-ssh-password">
         <View style={styles.passwordRow}>
           <View style={styles.passwordInputWrap}>
