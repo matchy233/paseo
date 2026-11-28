@@ -164,15 +164,17 @@ jobs:
 
           node scripts/upload-release-assets.mjs "$release" "$release_dir" "$GITHUB_REPOSITORY"
           gh release upload "$release" "$release_dir/latest.yml" --clobber --repo "$GITHUB_REPOSITORY"
+          # Editing a draft's body renames its untagged-* id, so the notes go in the publishing edit.
+          notes_args=()
           if [[ -n "$RELEASE_NOTES" ]]; then
             printf '%s\n' "$RELEASE_NOTES" > "$RUNNER_TEMP/release-notes.md"
-            gh release edit "$release" --notes-file "$RUNNER_TEMP/release-notes.md" --repo "$GITHUB_REPOSITORY"
+            notes_args=(--notes-file "$RUNNER_TEMP/release-notes.md")
           fi
           if [[ "$PRERELEASE" == "true" ]]; then
             # Stable installs read GitHub's Latest release, so a beta must not become Latest.
-            gh release edit "$release" --tag "$tag" --title "Paseo $tag (matchy beta)" \
+            gh release edit "$release" --tag "$tag" --title "Paseo $tag (matchy beta)" "${notes_args[@]}" \
               --draft=false --prerelease --latest=false --repo "$GITHUB_REPOSITORY"
           else
-            gh release edit "$release" --tag "$tag" --title "Paseo $tag (matchy)" \
+            gh release edit "$release" --tag "$tag" --title "Paseo $tag (matchy)" "${notes_args[@]}" \
               --draft=false --prerelease=false --latest --repo "$GITHUB_REPOSITORY"
           fi
