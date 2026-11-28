@@ -824,6 +824,8 @@ export function runPluginClientBundle(
         useActionHandler: shortcutRuntime.useActionHandler,
         openExternalUrl,
         getPaseoClient: (serverId: string) => runtime.hosts.getPaseoClient(serverId),
+        // FORK(cost-multi-host): plugins can invoke only their own installation ID.
+        getPluginRpc: (serverId: string) => runtime.hosts.getPluginRpc(id, serverId),
         useHosts: () =>
           React.useSyncExternalStore(
             runtime.hosts.subscribe,
