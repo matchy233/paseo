@@ -20,11 +20,28 @@ Download `fork-desktop-windows-x64` from the run. Check these files before publi
 - `app-update.yml` has `provider: github`, `owner: matchy233`, `repo: paseo`, and `channel: latest`.
 
 Once the dry run passes, run the same command with `-f publish=true` while `matchy` still points to
-the checked commit. The workflow uploads the installer, blockmap, and `latest.yml` to a draft, then
-publishes it as the latest GitHub release. Check that the latest tag matches the published run.
+the checked commit, and pass the release notes as `notes`. The workflow uploads the installer,
+blockmap, and `latest.yml` to a draft, writes the notes into it, then publishes it as the latest
+GitHub release. Check that the latest tag matches the published run.
 
 ```powershell
+gh workflow run fork-desktop-release.yml --repo matchy233/paseo --ref matchy -f ref=matchy -f publish=true -f notes="$(Get-Content -Raw notes.md)"
 gh api repos/matchy233/paseo/releases/latest --jq .tag_name
+```
+
+## Release notes
+
+The desktop app's **What's new** reads the fork's published GitHub releases, not upstream's
+`CHANGELOG.md`, so a release's notes are the only place the fork's changes appear. Write them for
+the changes since the previous fork release: a bullet list in the style of `CHANGELOG.md`, one
+bullet per user-visible fork change. Upstream changes picked up by a rebase are covered by upstream's
+changelog; mention only the upstream version the release is based on. Without `notes`, the release
+keeps GitHub's generated notes, which for the fork is a single compare link.
+
+To fix the notes of a release that is already out, edit it in place:
+
+```powershell
+gh release edit v0.18.1-matchy.2 --repo matchy233/paseo --notes-file notes.md
 ```
 
 ## Version and update channel
