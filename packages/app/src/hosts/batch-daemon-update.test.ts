@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { canBatchUpdateDaemon, updateSelectedDaemons } from "./batch-daemon-update";
+import { canBatchUpdateDaemon, isDaemonBehind, updateSelectedDaemons } from "./batch-daemon-update";
 
 test("only connected hosts that support self-update qualify", () => {
   const npmDaemon = { features: { daemonSelfUpdate: true } };
@@ -29,4 +29,15 @@ test("starts every selected host and retains its result when another update fail
     updated: [{ label: "Linux", version: "2.0.0" }],
     failed: [{ label: "Windows", error: "Permission denied" }],
   });
+});
+
+test("a host is behind only when its daemon is older than the latest release", () => {
+  expect(isDaemonBehind("0.17.6", "0.18.1")).toBe(true);
+  expect(isDaemonBehind("0.18.1", "0.18.1")).toBe(false);
+  expect(isDaemonBehind("0.18.2", "0.18.1")).toBe(false);
+  expect(isDaemonBehind("0.18.1-beta.2", "0.18.1")).toBe(true);
+  expect(isDaemonBehind("0.18.2-matchy.1", "0.18.1")).toBe(false);
+  expect(isDaemonBehind(null, "0.18.1")).toBe(false);
+  expect(isDaemonBehind("dev", "0.18.1")).toBe(false);
+  expect(isDaemonBehind("0.17.6", null)).toBe(false);
 });
