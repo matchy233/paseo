@@ -11,6 +11,10 @@ on:
         description: "Publish the build to GitHub Releases."
         type: boolean
         default: false
+      prerelease:
+        description: "Publish as a beta: a GitHub prerelease that only installs set to Beta receive. Any ref may publish a beta."
+        type: boolean
+        default: false
       notes:
         description: "Release notes (Markdown) for the fork changes; What's new shows them. Empty keeps GitHub's generated notes."
         type: string
@@ -102,7 +106,7 @@ jobs:
 
   publish:
     needs: build
-    if: inputs.publish && inputs.ref == 'matchy' && github.ref == 'refs/heads/matchy' && needs.build.result == 'success' && needs.build.outputs.update-source == 'success'
+    if: inputs.publish && (inputs.prerelease || (inputs.ref == 'matchy' && github.ref == 'refs/heads/matchy')) && needs.build.result == 'success' && needs.build.outputs.update-source == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -140,6 +144,7 @@ jobs:
           FORK_VERSION: ${{ needs.build.outputs.version }}
           SOURCE_COMMIT: ${{ needs.build.outputs.commit }}
           RELEASE_NOTES: ${{ inputs.notes }}
+          PRERELEASE: ${{ inputs.prerelease }}
         run: |
           tag="v$FORK_VERSION"
           release_dir=fork-desktop-artifact/release
@@ -163,5 +168,11 @@ jobs:
             printf '%s\n' "$RELEASE_NOTES" > "$RUNNER_TEMP/release-notes.md"
             gh release edit "$release" --notes-file "$RUNNER_TEMP/release-notes.md" --repo "$GITHUB_REPOSITORY"
           fi
-          gh release edit "$release" --tag "$tag" --title "Paseo $tag (matchy)" \
-            --draft=false --prerelease=false --latest --repo "$GITHUB_REPOSITORY"
+          if [[ "$PRERELEASE" == "true" ]]; then
+            # Stable installs read GitHub's Latest release, so a beta must not become Latest.
+            gh release edit "$release" --tag "$tag" --title "Paseo $tag (matchy beta)" \
+              --draft=false --prerelease --latest=false --repo "$GITHUB_REPOSITORY"
+          else
+            gh release edit "$release" --tag "$tag" --title "Paseo $tag (matchy)" \
+              --draft=false --prerelease=false --latest --repo "$GITHUB_REPOSITORY"
+          fi
