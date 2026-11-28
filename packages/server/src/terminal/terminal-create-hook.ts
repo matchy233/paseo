@@ -28,7 +28,8 @@ export function withTerminalCreateHook(
         env: options.env ?? {},
       });
       if (!request.wrap) return manager.createTerminal({ ...options, env: request.env });
-      const command = options.command ?? resolveDefaultTerminalShell({ env: options.baseEnv });
+      const command =
+        options.command ?? (await resolveDefaultTerminalShell({ env: options.baseEnv }));
       const launch = applyLaunchWrap({ command, args }, request.wrap);
       return manager.createTerminal({ ...options, env: request.env, ...launch });
     },
