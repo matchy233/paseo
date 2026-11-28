@@ -1431,6 +1431,13 @@ export const ru: TranslationResources = {
       confirmMessage:
         "Обновить демон на этих хостах до {{version}}? Каждый хост перезапустит демон.",
       hostVersion: "{{host}}: {{current}} → {{latest}}",
+      appAction: "Обновить это приложение",
+      appAndHostsAction_one: "Обновить это приложение и хосты: {{count}}",
+      appAndHostsAction_other: "Обновить это приложение и хосты: {{count}}",
+      appVersion: "Это приложение: {{current}} → {{latest}}",
+      appRestartNote: "Приложение перезапустится после установки обновления.",
+      appPending: "Обновление приложения…",
+      appSkipped: "Приложение не обновлено, потому что не удалось обновить хост.",
       pending: "Обновление хостов…",
       updated: "Обновлены: {{hosts}}",
       failed: "Не удалось обновить некоторые хосты",
