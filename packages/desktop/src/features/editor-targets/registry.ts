@@ -62,6 +62,8 @@ export interface ListEditorTargetsOptions {
    * `supportsWorkspace` are left out — there is nothing to match them against.
    */
   workspacePath?: string;
+  /** List only editors that can open a folder over SSH; the workspace lives on another machine. */
+  remote?: boolean;
 }
 
 export async function listAvailableEditorTargets(
@@ -75,6 +77,12 @@ export async function listAvailableEditorTargets(
       : null;
   const descriptors: EditorTargetDescriptor[] = [];
   for (const target of targets) {
+    if (options.remote) {
+      if (target.launchRemote && (await target.isInstalled(runtime))) {
+        descriptors.push(await target.describe(runtime));
+      }
+      continue;
+    }
     if (!(await target.isInstalled(runtime))) continue;
     if (!target.supportsWorkspace) {
       descriptors.push(await target.describe(runtime));
@@ -108,11 +116,34 @@ function resolveLocalPath(path: string, label: string, runtime: EditorTargetRunt
   return expanded;
 }
 
+async function openRemoteEditorTarget(
+  request: { editorId: string; workspacePath: string; sshHost: string },
+  runtime: EditorTargetRuntime,
+  targets: readonly EditorTarget[],
+): Promise<void> {
+  if (!request.workspacePath.startsWith("/")) {
+    throw new Error("Remote workspace path must be absolute");
+  }
+  const target = getEditorTarget(request.editorId, targets);
+  const descriptor = await target.describe(runtime);
+  if (!target.launchRemote) {
+    throw new Error(`${descriptor.label} cannot open a remote SSH workspace`);
+  }
+  if (!(await target.isInstalled(runtime))) {
+    throw new Error(`Editor target unavailable: ${descriptor.label}`);
+  }
+  await target.launchRemote({ sshHost: request.sshHost, path: request.workspacePath }, runtime);
+}
+
 export async function openEditorTarget(
-  request: EditorTargetLaunchInput & { editorId: string },
+  request: EditorTargetLaunchInput & { editorId: string; sshHost?: string },
   runtime: EditorTargetRuntime,
   targets: readonly EditorTarget[] = EDITOR_TARGETS,
 ): Promise<void> {
+  if (request.sshHost) {
+    await openRemoteEditorTarget({ ...request, sshHost: request.sshHost }, runtime, targets);
+    return;
+  }
   const input = {
     ...request,
     workspacePath: resolveLocalPath(request.workspacePath, "Editor target workspace path", runtime),

@@ -11,11 +11,13 @@ interface IpcHandlerRegistry {
 
 const EditorTargetListInputSchema = z.object({
   workspacePath: z.string().trim().min(1).optional(),
+  remote: z.boolean().optional(),
 });
 
 const EditorTargetLaunchInputSchema = z.object({
   editorId: z.string().trim().min(1),
   workspacePath: z.string().trim().min(1),
+  sshHost: z.string().trim().min(1).optional(),
   filePath: z.string().trim().min(1).optional(),
   line: z.number().int().positive().optional(),
   column: z.number().int().positive().optional(),
@@ -36,8 +38,8 @@ export function registerEditorTargetHandlers(
   const runtime = options.runtime ?? createEditorTargetRuntime();
 
   ipc.handle("paseo:editor:listTargets", (_event, payload: unknown) => {
-    const { workspacePath } = EditorTargetListInputSchema.parse(payload ?? {});
-    return listAvailableEditorTargets(runtime, options.targets, { workspacePath });
+    const { workspacePath, remote } = EditorTargetListInputSchema.parse(payload ?? {});
+    return listAvailableEditorTargets(runtime, options.targets, { workspacePath, remote });
   });
   ipc.handle("paseo:editor:openTarget", async (_event, payload: unknown) => {
     const input = EditorTargetLaunchInputSchema.parse(payload);
