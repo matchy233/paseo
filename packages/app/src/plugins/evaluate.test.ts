@@ -1164,14 +1164,23 @@ it("binds imported getters to each originating installation across delayed callb
         calls.push(`${installation}/${serverId}`);
         return runtime.paseo;
       },
+      // FORK(cost-multi-host)
+      getPluginRpc(pluginId, serverId) {
+        calls.push(`${installation}/${serverId}/${pluginId}`);
+        return async (contract, input) => contract.output.parseAsync(input);
+      },
     },
   });
   const source = bundle(`
-    const { getPaseoClient } = require("@getpaseo/plugin/client");
+    const { getPaseoClient, getPluginRpc } = require("@getpaseo/plugin/client"); // FORK(cost-multi-host)
     getPaseoClient("entry-host");
     plugin.addCommandCenterItem({
       id: "read", title: "Read", icon: "Server", context: "global",
-      onSelect: async () => { await Promise.resolve(); getPaseoClient("target-host"); },
+      onSelect: async () => {
+        await Promise.resolve();
+        getPaseoClient("target-host");
+        getPluginRpc("target-host"); // FORK(cost-multi-host)
+      },
     });
   `);
   const first = runPluginClientBundle(
@@ -1191,7 +1200,9 @@ it("binds imported getters to each originating installation across delayed callb
     "first/entry-host",
     "second/entry-host",
     "first/target-host",
+    "first/target-host/same-id", // FORK(cost-multi-host)
     "second/target-host",
+    "second/target-host/same-id", // FORK(cost-multi-host)
   ]);
   await first.cleanup();
   await second.cleanup();

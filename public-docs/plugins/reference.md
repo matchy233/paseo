@@ -3770,6 +3770,24 @@ Plugins are trusted app code; cross-host access is intentional. Summaries contai
 URLs or credentials, and borrowed APIs provide no connection lifecycle controls. See the
 [host agents example](https://github.com/getpaseo/paseo/tree/main/plugin-examples/hosts).
 
+<!-- FORK(cost-multi-host) -->
+
+#### Call your plugin's RPC on another host
+
+In the Matchy fork, `await getPluginRpc(serverId)(contract, input)` from
+`@getpaseo/plugin/client` calls the same installation ID on the target daemon and validates
+the response with the contract's output schema. The target host must be online and running
+your plugin under that ID.
+
+- An unknown host throws `Unknown Paseo host: <serverId>`.
+- An offline host throws `Paseo host is disconnected: <serverId>`.
+- If the plugin is absent or stopped on the target, the RPC rejects with an error whose message
+  begins with `Request failed: Plugin is not available: <pluginId>`.
+
+Acquire the caller when handling an action to use the current connection. Pending calls reject
+when the calling installation stops. If your bundle also runs in the official app, check that
+`typeof getPluginRpc === "function"` before calling it.
+
 ## Add plugin-specific backend behavior
 
 Use plugin RPC only for work that is not a normal Paseo operation: reading a vendor API, accessing daemon-local resources, or keeping credentials off the client.
