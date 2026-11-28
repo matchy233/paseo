@@ -88,6 +88,8 @@ import {
   getDesktopBrowserHostRegistration,
   mountBrowserAutomationDaemonClientHandler,
 } from "@/desktop/browser/automation/handler";
+// FORK(desktop-remote-update)
+import { mountDesktopAppUpdateResponder } from "@/desktop/updates/desktop-app-update-responder";
 import { schedulesQueryBaseKey } from "@/schedules/aggregated-schedules";
 import { mountHeartbeatSync } from "@/schedules/heartbeat-sync";
 import {
@@ -762,16 +764,16 @@ function createDefaultDeps(
         unmountHeartbeatSync();
         unmountPushRouter();
       };
-      if (!browserHostRegistration) {
-        return unmountServerData;
-      }
-      const unmountBrowserAutomation = mountBrowserAutomationDaemonClientHandler(
-        client,
-        browserHostRegistration,
-        { serverId: host.serverId },
-      );
+      // FORK(desktop-remote-update)
+      const unmountDesktopAppUpdate = mountDesktopAppUpdateResponder(client);
+      const unmountBrowserAutomation = browserHostRegistration
+        ? mountBrowserAutomationDaemonClientHandler(client, browserHostRegistration, {
+            serverId: host.serverId,
+          })
+        : undefined;
       return () => {
-        unmountBrowserAutomation();
+        unmountBrowserAutomation?.();
+        unmountDesktopAppUpdate();
         unmountServerData();
       };
     },
