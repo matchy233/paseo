@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest"; // FORK(cost-multi-host)
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
+// FORK(cost-multi-host)
+import { defineRpc } from "@getpaseo/plugin";
+import { z } from "zod";
 import { createPluginHosts, type PluginHostsSource } from "./index";
 
 function registry() {
@@ -276,4 +279,93 @@ it("emits subscription_restored on timeline subscriptions before delivering upda
   await sub.release();
   expect(c2.activeTimelines()).toBe(0);
   h.lifetime.abort();
+});
+
+// FORK(cost-multi-host): exercise the same contract the bundle loader binds to its plugin ID.
+describe("host-targeted plugin RPC", () => {
+  const contract = defineRpc({
+    name: "usage.summary",
+    input: z.object({ days: z.number() }),
+    output: z.object({ total: z.number() }),
+  });
+  const input = { days: 7 };
+
+  it("calls the selected connection with the installation ID and parses the RPC response", async () => {
+    const h = registry();
+    const a = connection("a");
+    const b = connection("b");
+    const onA = vi.spyOn(a, "invokePluginRpc");
+    const onB = vi.spyOn(b, "invokePluginRpc").mockResolvedValue({ total: 10, extra: true });
+    h.snapshots.set("a", { connectionStatus: "online", client: a });
+    h.snapshots.set("b", { connectionStatus: "online", client: b });
+
+    const rpc = h.runtime.getPluginRpc("cost-usage", "b");
+    await expect(rpc(contract, input)).resolves.toEqual({ total: 10 });
+    expect(onB).toHaveBeenCalledExactlyOnceWith("cost-usage", "usage.summary", input);
+    expect(onA).not.toHaveBeenCalled();
+    onB.mockResolvedValue({ total: "10" });
+    await expect(rpc(contract, input)).rejects.toBeInstanceOf(z.ZodError);
+    h.lifetime.abort();
+  });
+
+  it("distinguishes an unknown host, disconnected host, and unavailable target plugin", async () => {
+    const h = registry();
+    const a = connection("a");
+    const b = connection("b");
+    const onA = vi.spyOn(a, "invokePluginRpc");
+    const unavailable = new Error(
+      "Request failed: Plugin is not available: cost-usage requestType=plugin.rpc.invoke.request code=handler_error",
+    );
+    const onB = vi.spyOn(b, "invokePluginRpc").mockRejectedValue(unavailable);
+    h.snapshots.set("a", { connectionStatus: "online", client: a });
+
+    expect(() => h.runtime.getPluginRpc("cost-usage", "missing")).toThrow(
+      "Unknown Paseo host: missing",
+    );
+    expect(() => h.runtime.getPluginRpc("cost-usage", "b")).toThrow(
+      "Paseo host is disconnected: b",
+    );
+    h.snapshots.set("b", { connectionStatus: "online", client: b });
+    await expect(h.runtime.getPluginRpc("cost-usage", "b")(contract, input)).rejects.toBe(
+      unavailable,
+    );
+    expect(onB).toHaveBeenCalledTimes(1);
+    expect(onA).not.toHaveBeenCalled();
+    h.lifetime.abort();
+  });
+
+  it("keeps a retained caller on its original connection and checks current host state", async () => {
+    const h = registry();
+    const b = connection("b");
+    const invoke = vi.spyOn(b, "invokePluginRpc");
+    h.snapshots.set("b", { connectionStatus: "online", client: b });
+    const rpc = h.runtime.getPluginRpc("cost-usage", "b");
+    h.snapshots.set("b", { connectionStatus: "offline", client: b });
+    await expect(rpc(contract, input)).rejects.toThrow("Paseo host is disconnected: b");
+    const replacement = connection("new-b");
+    const invokeReplacement = vi.spyOn(replacement, "invokePluginRpc");
+    h.snapshots.set("b", { connectionStatus: "online", client: replacement });
+    await expect(rpc(contract, input)).rejects.toThrow(
+      "Paseo connection changed; call getPluginRpc again: b",
+    );
+    expect(invoke).not.toHaveBeenCalled();
+    expect(invokeReplacement).not.toHaveBeenCalled();
+    h.lifetime.abort();
+  });
+
+  it("rejects pending and later calls when the installation stops", async () => {
+    const h = registry();
+    const b = connection("b");
+    const response = Promise.withResolvers<unknown>();
+    const invoke = vi.spyOn(b, "invokePluginRpc").mockReturnValue(response.promise);
+    h.snapshots.set("b", { connectionStatus: "online", client: b });
+    const rpc = h.runtime.getPluginRpc("cost-usage", "b");
+    const pending = rpc(contract, input);
+    h.lifetime.abort();
+    await expect(pending).rejects.toThrow("Plugin has stopped");
+    await expect(rpc(contract, input)).rejects.toThrow("Plugin has stopped");
+    expect(() => h.runtime.getPluginRpc("cost-usage", "b")).toThrow("Plugin has stopped");
+    expect(invoke).toHaveBeenCalledTimes(1);
+    response.resolve({ total: 10 });
+  });
 });
