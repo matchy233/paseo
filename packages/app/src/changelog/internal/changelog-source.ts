@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { parseChangelog, type ChangelogRelease } from "./parse-changelog";
-
-const CHANGELOG_URL = "https://raw.githubusercontent.com/getpaseo/paseo/main/CHANGELOG.md";
+// FORK(fork-local-updates): read the fork's GitHub releases instead of upstream CHANGELOG.md
+import { FORK_RELEASES_URL, parseForkReleases } from "./fork-releases";
+import type { ChangelogRelease } from "./parse-changelog";
 
 export type ChangelogState =
   | { status: "loading" }
@@ -11,7 +11,7 @@ export type ChangelogState =
 // Survives close/reopen so the second look paints without a spinner. The raw
 // text is kept alongside the releases so an unchanged revalidation can be
 // dropped: handing back an equal-but-new array would re-render every release.
-let cached: { markdown: string; releases: ChangelogRelease[] } | null = null;
+let cached: { body: string; releases: ChangelogRelease[] } | null = null;
 
 export interface Changelog {
   state: ChangelogState;
@@ -41,13 +41,13 @@ export function useChangelog(enabled: boolean): Changelog {
 
     void (async () => {
       try {
-        const response = await fetch(CHANGELOG_URL, { signal: controller.signal });
+        const response = await fetch(FORK_RELEASES_URL, { signal: controller.signal });
         if (!response.ok) throw new Error(`Changelog request failed: ${response.status}`);
-        const markdown = await response.text();
-        if (cached?.markdown === markdown) return;
-        const releases = parseChangelog(markdown);
+        const body = await response.text();
+        if (cached?.body === body) return;
+        const releases = parseForkReleases(JSON.parse(body));
         if (releases.length === 0) throw new Error("Changelog has no releases");
-        cached = { markdown, releases };
+        cached = { body, releases };
         setState({ status: "ready", releases });
       } catch {
         if (controller.signal.aborted) return;
