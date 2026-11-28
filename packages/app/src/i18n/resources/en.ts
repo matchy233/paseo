@@ -1431,6 +1431,13 @@ export const en = {
       pending: "Updating hosts…",
       updated: "Updated: {{hosts}}",
       failed: "Some hosts could not be updated",
+      // FORK(desktop-remote-update)
+      desktopConfirmMessage:
+        "Update the Paseo desktop apps on these hosts to {{version}}? They will close and relaunch on those machines.",
+      desktopNotRunning: "Paseo Desktop is not open on that machine.",
+      desktopUpToDate: "Paseo Desktop on that machine found no update on its release channel.",
+      desktopFailed: "Paseo Desktop could not start its update.",
+      desktopTimedOut: "Paseo Desktop did not come back on a new version.",
     },
     footer: {
       usage: "Usage",
