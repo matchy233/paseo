@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useState, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  ArrowUpToLine,
   ChevronUp,
+  CircleArrowUp,
   CircleGauge,
   CircleHelp,
   FolderPlus,
@@ -36,7 +36,8 @@ const mutedIconMapping = (theme: Theme) => ({ color: theme.colors.foregroundMute
 const ThemedFolderPlus = withUnistyles(FolderPlus);
 const ThemedCircleGauge = withUnistyles(CircleGauge);
 const ThemedServer = withUnistyles(Server);
-const ThemedUpdate = withUnistyles(ArrowUpToLine);
+// FORK(host-update-indicator): same glyph as the footer button
+const ThemedUpdate = withUnistyles(CircleArrowUp);
 const ThemedCircleHelp = withUnistyles(CircleHelp);
 const ThemedSettings = withUnistyles(Settings);
 const ThemedPlus = withUnistyles(Plus);
