@@ -98,6 +98,10 @@ const INBOUND_PERMISSION = {
   "daemon.get_status.request": "daemon.read",
   "daemon.tailscale.set.request": "daemon.manage",
   "daemon.update.request": "daemon.manage",
+  // FORK(desktop-remote-update)
+  "daemon.desktop_app.update.request": "daemon.manage",
+  "desktop.app_updater.register.request": "daemon.manage",
+  "desktop.app_updater.execute.response": "daemon.manage",
   delete_agent_request: "workspace.write",
   "diagnostics.request": "daemon.read",
   dictation_stream_cancel: "workspace.write",
@@ -374,6 +378,10 @@ const OUTBOUND_PERMISSION = {
   "daemon.tailscale.set.response": "daemon.manage",
   "daemon.update.progress": "daemon.manage",
   "daemon.update.response": "daemon.manage",
+  // FORK(desktop-remote-update)
+  "daemon.desktop_app.update.response": "daemon.manage",
+  "desktop.app_updater.register.response": "daemon.manage",
+  "desktop.app_updater.execute.request": "daemon.manage",
   "diagnostics.response": "daemon.read",
   dictation_stream_ack: "workspace.write",
   dictation_stream_error: "workspace.write",
