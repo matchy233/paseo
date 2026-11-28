@@ -10,6 +10,7 @@ import {
   readHostRegistry,
   relayConnectionFromOffer,
   resolveActiveHostServerId,
+  resolveHostSshDestination,
   upsertHostConnectionInProfiles,
   writeHostRegistry,
   type HostConnection,
@@ -837,5 +838,51 @@ describe("upsertHostConnectionInProfiles identity replacement", () => {
         connection: { id: "direct:127.0.0.1:6767", type: "directTcp", endpoint: "127.0.0.1:6767" },
       }).identityReplaced,
     ).toBe(false);
+  });
+});
+
+describe("SSH destination for opening a workspace in a local editor", () => {
+  const direct: HostConnection = {
+    id: "direct:lan:6767",
+    type: "directTcp",
+    endpoint: "lan:6767",
+    useTls: false,
+  };
+
+  it("keeps a configured destination through storage", () => {
+    const stored = { ...makeHost("srv_a"), connections: [direct], sshDestination: "dev-box" };
+    const { hosts, unreadable } = readHostRegistry([stored]);
+
+    expect(hosts[0]?.sshDestination).toBe("dev-box");
+    expect(writeHostRegistry(hosts, unreadable)).toEqual([hosts[0]]);
+  });
+
+  it("prefers the configured destination", () => {
+    const host = {
+      ...makeHost("srv_a"),
+      connections: [createRemoteSshHostConnection({ host: "me@ssh-host" })],
+      sshDestination: "alias",
+    };
+
+    expect(resolveHostSshDestination(host)).toBe("alias");
+  });
+
+  it("falls back to the host of a Remote SSH connection on the default SSH port", () => {
+    const host = {
+      ...makeHost("srv_a"),
+      connections: [direct, createRemoteSshHostConnection({ host: "me@ssh-host" })],
+    };
+
+    expect(resolveHostSshDestination(host)).toBe("me@ssh-host");
+  });
+
+  it("has no destination when nothing names one or the SSH port is not the default", () => {
+    expect(resolveHostSshDestination({ ...makeHost("srv_a"), connections: [direct] })).toBeNull();
+    expect(
+      resolveHostSshDestination({
+        ...makeHost("srv_a"),
+        connections: [createRemoteSshHostConnection({ host: "h", sshPort: 2222 })],
+      }),
+    ).toBeNull();
   });
 });

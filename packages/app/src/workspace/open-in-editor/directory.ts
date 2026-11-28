@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/contexts/toast-context";
+import { useHostSshDestination } from "@/runtime/host-runtime";
 import { useIsLocalDaemon } from "@/hooks/use-is-local-daemon";
 import { resolvePreferredEditorId, usePreferredEditor } from "@/hooks/use-preferred-editor";
 import { openDesktopTarget, useDesktopOpenTargets } from "@/workspace/desktop-open-targets";
@@ -25,8 +26,9 @@ export function useOpenDirectoryInEditor({
   const { t } = useTranslation();
   const toast = useToast();
   const isLocalExecution = useIsLocalDaemon(serverId);
+  const sshHost = useHostSshDestination(serverId);
   const { preferredEditorId } = usePreferredEditor({ serverId, projectId });
-  const { targets, isAvailable } = useDesktopOpenTargets({ isLocalExecution });
+  const { targets, isAvailable } = useDesktopOpenTargets({ isLocalExecution, sshHost });
   const editorTargets = useMemo(
     () => targets.filter((target) => target.kind === "editor"),
     [targets],
@@ -50,6 +52,7 @@ export function useOpenDirectoryInEditor({
         desktopTargets: [preferredTarget],
         canUseDesktopBridge: isAvailable,
         isLocalExecution,
+        sshHost,
       }).find((candidate) => candidate.source === "desktop");
       if (!target) {
         return;
@@ -60,7 +63,7 @@ export function useOpenDirectoryInEditor({
         );
       });
     },
-    [isAvailable, isLocalExecution, preferredTarget, t, toast, workspaceDirectory],
+    [isAvailable, isLocalExecution, preferredTarget, sshHost, t, toast, workspaceDirectory],
   );
 
   return useMemo(
