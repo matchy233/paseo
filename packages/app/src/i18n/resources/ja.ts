@@ -1428,6 +1428,13 @@ export const ja: TranslationResources = {
       confirmMessage:
         "以下のホストのデーモンを {{version}} に更新しますか？各ホストでデーモンが再起動します。",
       hostVersion: "{{host}}: {{current}} → {{latest}}",
+      appAction: "このアプリを更新",
+      appAndHostsAction_one: "このアプリと {{count}} 台のホストを更新",
+      appAndHostsAction_other: "このアプリと {{count}} 台のホストを更新",
+      appVersion: "このアプリ：{{current}} → {{latest}}",
+      appRestartNote: "更新のインストール後、このアプリは再起動します。",
+      appPending: "このアプリを更新中…",
+      appSkipped: "ホストの更新に失敗したため、このアプリは更新されませんでした。",
       pending: "ホストを更新中…",
       updated: "更新済み：{{hosts}}",
       failed: "一部のホストを更新できませんでした",

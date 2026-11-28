@@ -1419,6 +1419,13 @@ export const ar: TranslationResources = {
       confirmMessage:
         "هل تريد تحديث الخادم الخفي لدى هؤلاء المضيفين إلى {{version}}؟ سيُعاد تشغيله على كل مضيف.",
       hostVersion: "{{host}}: {{current}} → {{latest}}",
+      appAction: "تحديث هذا التطبيق",
+      appAndHostsAction_one: "تحديث هذا التطبيق ومضيف واحد ({{count}})",
+      appAndHostsAction_other: "تحديث هذا التطبيق و{{count}} من المضيفين",
+      appVersion: "هذا التطبيق: {{current}} → {{latest}}",
+      appRestartNote: "يُعاد تشغيل هذا التطبيق بعد تثبيت التحديث.",
+      appPending: "جارٍ تحديث هذا التطبيق…",
+      appSkipped: "لم يُحدَّث هذا التطبيق لأن تحديث أحد المضيفين فشل.",
       pending: "جارٍ تحديث المضيفين…",
       updated: "تم التحديث: {{hosts}}",
       failed: "تعذّر تحديث بعض المضيفين",
