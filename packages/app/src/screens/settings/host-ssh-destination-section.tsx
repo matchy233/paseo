@@ -3,9 +3,8 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { Pencil } from "lucide-react-native";
-import { validateSshHost } from "@getpaseo/protocol/ssh-transport";
-import { AdaptiveRenameModal } from "@/components/rename-modal";
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
+import { SshDestinationModal } from "@/hosts/ssh-destination-modal";
 import { SettingsSection } from "@/components/settings/headings/settings-section";
 import { useHostMutations } from "@/runtime/host-runtime";
 import { settingsStyles } from "@/styles/settings";
@@ -28,18 +27,6 @@ export function HostSshDestinationSection({ host }: { host: HostProfile }) {
     (value: string) => setHostSshDestination(host.serverId, value),
     [host.serverId, setHostSshDestination],
   );
-  const validate = useCallback(
-    (value: string) => {
-      try {
-        validateSshHost(value);
-        return null;
-      } catch {
-        return t("settings.host.sshDestination.invalid");
-      }
-    },
-    [t],
-  );
-
   return (
     <SettingsSection title={t("settings.host.sshDestination.title")}>
       <View style={settingsStyles.card} testID="host-ssh-destination">
@@ -62,16 +49,13 @@ export function HostSshDestinationSection({ host }: { host: HostProfile }) {
           </View>
         </View>
       </View>
-      <AdaptiveRenameModal
+      <SshDestinationModal
         visible={isEditing}
-        title={t("settings.host.sshDestination.modalTitle")}
+        hostLabel={host.label}
         initialValue={destination ?? ""}
-        placeholder={t("settings.host.sshDestination.placeholder")}
         submitLabel={t("settings.host.sshDestination.submit")}
-        validate={validate}
         onClose={closeEditor}
         onSubmit={handleSubmit}
-        testID="host-ssh-destination-modal"
       />
     </SettingsSection>
   );
