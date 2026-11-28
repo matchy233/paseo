@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import { canBatchUpdateDaemon, isDaemonBehind, updateSelectedDaemons } from "./batch-daemon-update";
+import {
+  canBatchUpdateDaemon,
+  isDaemonBehind,
+  shouldOfferDaemonUpdate,
+  updateSelectedDaemons,
+} from "./batch-daemon-update";
 
 test("only connected hosts that support self-update qualify", () => {
   const npmDaemon = { features: { daemonSelfUpdate: true } };
@@ -40,4 +45,28 @@ test("a host is behind only when its daemon is older than the latest release", (
   expect(isDaemonBehind(null, "0.18.1")).toBe(false);
   expect(isDaemonBehind("dev", "0.18.1")).toBe(false);
   expect(isDaemonBehind("0.17.6", null)).toBe(false);
+});
+
+test("the host page offers an update by comparing with the right source", () => {
+  const remote = { desktopManaged: false, supportsSelfUpdate: true, latestVersion: "0.18.1" };
+  const fork = "0.18.1-matchy.2";
+  expect(shouldOfferDaemonUpdate({ ...remote, appVersion: fork, daemonVersion: "0.18.1" })).toBe(
+    false,
+  );
+  expect(shouldOfferDaemonUpdate({ ...remote, appVersion: fork, daemonVersion: "0.17.6" })).toBe(
+    true,
+  );
+  expect(
+    shouldOfferDaemonUpdate({
+      ...remote,
+      supportsSelfUpdate: false,
+      appVersion: fork,
+      daemonVersion: "0.17.6",
+    }),
+  ).toBe(false);
+  const local = { desktopManaged: true, supportsSelfUpdate: false, latestVersion: "0.18.1" };
+  expect(shouldOfferDaemonUpdate({ ...local, appVersion: fork, daemonVersion: fork })).toBe(false);
+  expect(
+    shouldOfferDaemonUpdate({ ...local, appVersion: fork, daemonVersion: "0.18.1-matchy.1" }),
+  ).toBe(true);
 });
