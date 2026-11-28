@@ -1,5 +1,5 @@
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
-import { type ReactElement, useCallback, useMemo } from "react";
+import { type ReactElement, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View, type PressableStateCallbackType } from "react-native";
 import { useMutation } from "@tanstack/react-query";
@@ -17,7 +17,13 @@ import { useToast } from "@/contexts/toast-context";
 import { useCheckoutStatusQuery } from "@/git/use-status-query";
 import { useCheckoutPrStatusQuery } from "@/git/use-pr-status-query";
 import { useIsLocalDaemon } from "@/hooks/use-is-local-daemon";
-import { useHostRuntimeIsConnected, useHostSshDestination } from "@/runtime/host-runtime";
+import {
+  useHostMutations,
+  useHostRuntimeIsConnected,
+  useHostSshDestination,
+  useHosts,
+} from "@/runtime/host-runtime";
+import { SshDestinationModal } from "@/hosts/ssh-destination-modal";
 import { resolvePreferredEditorId, usePreferredEditor } from "@/hooks/use-preferred-editor";
 import { openExternalUrl } from "@/utils/open-external-url";
 import { isAbsolutePath } from "@/utils/path";
@@ -94,11 +100,15 @@ export function WorkspaceOpenInEditorButton({
   const isConnected = useHostRuntimeIsConnected(serverId);
   const isLocalDaemon = useIsLocalDaemon(serverId);
   const sshHost = useHostSshDestination(serverId);
+  const hostLabel = useHosts().find((host) => host.serverId === serverId)?.label ?? serverId;
+  const { setHostSshDestination } = useHostMutations();
+  // Editor the user picked on a remote host that has no SSH destination yet.
+  const [pendingEditorId, setPendingEditorId] = useState<string | null>(null);
+  const needsSshDestination = !isLocalDaemon && !sshHost;
   const { preferredEditorId, updatePreferredEditor } = usePreferredEditor({ serverId, projectId });
   const { targets: desktopOpenTargets, isAvailable: isDesktopOpenAvailable } =
     useDesktopOpenTargets({
       isLocalExecution: isLocalDaemon,
-      sshHost,
       workspacePath: cwd,
     });
 
@@ -124,48 +134,67 @@ export function WorkspaceOpenInEditorButton({
     cwd: shouldQueryCheckout ? cwd : "",
   });
 
-  const targets = useMemo<OpenTarget[]>(
-    () =>
-      planWorkspaceOpenTargets({
-        workspaceDirectory: cwd,
-        activeFile,
-        resolvedActiveFile: resolvedFile,
-        desktopTargets: desktopOpenTargets,
-        canUseDesktopBridge: isDesktopOpenAvailable,
-        isLocalExecution: isLocalDaemon,
-        sshHost,
-        checkoutStatus,
-        forge: resolvedForge,
-      }).map((target) => {
-        if (target.source === "forge") {
-          const presentation = getForgePresentation(target.forge);
-          return {
-            id: target.id,
-            label: target.label,
-            icon: renderForgeOpenTargetIcon(presentation.icon),
-            onOpen: () => openExternalUrl(target.url),
-          };
-        }
+  const targets = useMemo<OpenTarget[]>(() => {
+    const planned: OpenTarget[] = planWorkspaceOpenTargets({
+      workspaceDirectory: cwd,
+      activeFile,
+      resolvedActiveFile: resolvedFile,
+      desktopTargets: desktopOpenTargets,
+      canUseDesktopBridge: isDesktopOpenAvailable,
+      isLocalExecution: isLocalDaemon,
+      sshHost,
+      checkoutStatus,
+      forge: resolvedForge,
+    }).map((target) => {
+      if (target.source === "forge") {
+        const presentation = getForgePresentation(target.forge);
         return {
           id: target.id,
           label: target.label,
-          icon: (
-            <ThemedEditorTargetIcon icon={target.icon} size={16} uniProps={mutedColorMapping} />
-          ),
-          onOpen: () => openDesktopTarget(target.openInput),
+          icon: renderForgeOpenTargetIcon(presentation.icon),
+          onOpen: () => openExternalUrl(target.url),
         };
-      }),
-    [
-      activeFile,
-      checkoutStatus,
-      cwd,
-      desktopOpenTargets,
-      resolvedForge,
-      isDesktopOpenAvailable,
-      isLocalDaemon,
-      resolvedFile,
-      sshHost,
-    ],
+      }
+      return {
+        id: target.id,
+        label: target.label,
+        icon: <ThemedEditorTargetIcon icon={target.icon} size={16} uniProps={mutedColorMapping} />,
+        onOpen: () => openDesktopTarget(target.openInput),
+      };
+    });
+    if (!needsSshDestination || !isDesktopOpenAvailable) return planned;
+    const setupTargets: OpenTarget[] = desktopOpenTargets.map((target) => ({
+      id: target.id,
+      label: target.label,
+      icon: <ThemedEditorTargetIcon icon={target.icon} size={16} uniProps={mutedColorMapping} />,
+      onOpen: () => setPendingEditorId(target.id),
+    }));
+    return [...setupTargets, ...planned];
+  }, [
+    activeFile,
+    checkoutStatus,
+    cwd,
+    desktopOpenTargets,
+    resolvedForge,
+    isDesktopOpenAvailable,
+    isLocalDaemon,
+    resolvedFile,
+    sshHost,
+    needsSshDestination,
+  ]);
+
+  const closeSshDestination = useCallback(() => setPendingEditorId(null), []);
+  const saveSshDestinationAndOpen = useCallback(
+    async (sshDestination: string) => {
+      await setHostSshDestination(serverId, sshDestination);
+      if (!sshDestination || !pendingEditorId) return;
+      await openDesktopTarget({
+        editorId: pendingEditorId,
+        workspacePath: cwd,
+        sshHost: sshDestination,
+      });
+    },
+    [cwd, pendingEditorId, serverId, setHostSshDestination],
   );
 
   const targetIds = useMemo(() => targets.map((target) => target.id), [targets]);
@@ -290,6 +319,14 @@ export function WorkspaceOpenInEditorButton({
           </DropdownMenu>
         ) : null}
       </View>
+      <SshDestinationModal
+        visible={pendingEditorId !== null}
+        hostLabel={hostLabel}
+        initialValue=""
+        submitLabel={t("settings.host.sshDestination.saveAndOpen")}
+        onClose={closeSshDestination}
+        onSubmit={saveSshDestinationAndOpen}
+      />
     </View>
   );
 }
