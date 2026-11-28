@@ -1426,9 +1426,10 @@ export const en = {
       moreActions: "More actions",
     },
     hostUpdate: {
-      action: "Update all hosts",
-      confirmMessage:
-        "Update the hosts below to the latest daemon release? Each host restarts, including hosts already on that release.",
+      action_one: "Update {{count}} host",
+      action_other: "Update {{count}} hosts",
+      confirmMessage: "Update these hosts to daemon {{version}}? Each one restarts its daemon.",
+      hostVersion: "{{host}}: {{current}} → {{latest}}",
       pending: "Updating hosts…",
       updated: "Updated: {{hosts}}",
       failed: "Some hosts could not be updated",

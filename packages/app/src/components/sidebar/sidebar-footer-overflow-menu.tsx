@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useState, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import Archive from "lucide-react-native/icons/archive";
-import ArrowUpToLine from "lucide-react-native/icons/arrow-up-to-line";
 import ChevronUp from "lucide-react-native/icons/chevron-up";
+import CircleArrowUp from "lucide-react-native/icons/circle-arrow-up";
 import CircleHelp from "lucide-react-native/icons/circle-question-mark";
 import FolderPlus from "lucide-react-native/icons/folder-plus";
 import Plus from "lucide-react-native/icons/plus";
@@ -37,7 +37,7 @@ const ThemedUsageIcon = withUnistyles(builtinSidebarNavIcon("usage"));
 const ThemedServer = withUnistyles(Server);
 const ThemedSchedulesIcon = withUnistyles(builtinSidebarNavIcon("schedules"));
 const ThemedArchive = withUnistyles(Archive);
-const ThemedUpdate = withUnistyles(ArrowUpToLine);
+const ThemedUpdate = withUnistyles(CircleArrowUp);
 const ThemedCircleHelp = withUnistyles(CircleHelp);
 const ThemedSettings = withUnistyles(Settings);
 const ThemedPlus = withUnistyles(Plus);
