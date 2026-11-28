@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 // FORK(fork-local-updates): read the fork's GitHub releases instead of upstream CHANGELOG.md
+import { useSettings } from "@/hooks/use-settings";
 import { FORK_RELEASES_URL, parseForkReleases } from "./fork-releases";
 import type { ChangelogRelease } from "./parse-changelog";
 
@@ -11,7 +12,8 @@ export type ChangelogState =
 // Survives close/reopen so the second look paints without a spinner. The raw
 // text is kept alongside the releases so an unchanged revalidation can be
 // dropped: handing back an equal-but-new array would re-render every release.
-let cached: { body: string; releases: ChangelogRelease[] } | null = null;
+let cached: { body: string; includePrereleases: boolean; releases: ChangelogRelease[] } | null =
+  null;
 
 export interface Changelog {
   state: ChangelogState;
@@ -32,6 +34,7 @@ export interface Changelog {
 export function useChangelog(enabled: boolean): Changelog {
   const [state, setState] = useState<ChangelogState>(readCache);
   const [attempt, setAttempt] = useState(0);
+  const includePrereleases = useSettings().settings.releaseChannel === "beta";
 
   useEffect(() => {
     if (!enabled) return;
@@ -44,10 +47,10 @@ export function useChangelog(enabled: boolean): Changelog {
         const response = await fetch(FORK_RELEASES_URL, { signal: controller.signal });
         if (!response.ok) throw new Error(`Changelog request failed: ${response.status}`);
         const body = await response.text();
-        if (cached?.body === body) return;
-        const releases = parseForkReleases(JSON.parse(body));
+        if (cached?.body === body && cached.includePrereleases === includePrereleases) return;
+        const releases = parseForkReleases(JSON.parse(body), { includePrereleases });
         if (releases.length === 0) throw new Error("Changelog has no releases");
-        cached = { body, releases };
+        cached = { body, includePrereleases, releases };
         setState({ status: "ready", releases });
       } catch {
         if (controller.signal.aborted) return;
@@ -57,7 +60,7 @@ export function useChangelog(enabled: boolean): Changelog {
     })();
 
     return () => controller.abort();
-  }, [enabled, attempt]);
+  }, [enabled, attempt, includePrereleases]);
 
   const reload = useCallback(() => {
     cached = null;
