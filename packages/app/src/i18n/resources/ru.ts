@@ -1444,6 +1444,13 @@ export const ru: TranslationResources = {
       pending: "Обновление хостов…",
       updated: "Обновлены: {{hosts}}",
       failed: "Не удалось обновить некоторые хосты",
+      // FORK(desktop-remote-update)
+      desktopConfirmMessage:
+        "Обновить Paseo Desktop на этих хостах до {{version}}? На этих машинах приложение закроется и перезапустится.",
+      desktopNotRunning: "Paseo Desktop не открыт на этой машине.",
+      desktopUpToDate: "Paseo Desktop на этой машине не нашёл обновлений в своём канале выпуска.",
+      desktopFailed: "Paseo Desktop не смог начать обновление.",
+      desktopTimedOut: "Paseo Desktop не вернулся с новой версией.",
     },
     footer: {
       usage: "Использование",
