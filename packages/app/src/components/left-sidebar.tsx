@@ -1,7 +1,7 @@
 import { SidebarViewSlot } from "@/plugins/sidebar-view";
 import { useAddHost } from "@/hosts/add-host";
 import {
-  ArrowUpToLine,
+  CircleArrowUp,
   CircleGauge,
   FolderPlus,
   GitBranch,
@@ -323,6 +323,7 @@ function FooterIconButton({
   iconSizeAdjustment = 0,
   shortcutKeys,
   disabled = false,
+  active = false,
 }: {
   onPress: () => void;
   testID: string;
@@ -333,6 +334,8 @@ function FooterIconButton({
   shortcutKeys?: ReturnType<typeof useShortcutKeys>;
   buttonRef?: RefObject<View | null>;
   disabled?: boolean;
+  // FORK(host-update-indicator): T3-style filled pill while an update is waiting
+  active?: boolean;
 }) {
   const accessibilityState = useMemo(() => ({ disabled }), [disabled]);
   return (
@@ -353,12 +356,12 @@ function FooterIconButton({
         >
           {({ hovered, pressed }) => (
             <>
-              <SidebarFooterIconHighlight visible={pressed} />
+              <SidebarFooterIconHighlight visible={pressed || active} />
               <DensityIcon
                 icon={icon}
                 size="md"
                 sizeAdjustment={iconSizeAdjustment}
-                color={hovered ? "foreground" : "foregroundMuted"}
+                color={hovered || active ? "foreground" : "foregroundMuted"}
               />
             </>
           )}
@@ -514,8 +517,9 @@ function SidebarFooter({
               onPress={hostUpdate.onPress}
               testID="sidebar-update-hosts"
               label={hostUpdate.label}
-              icon={ArrowUpToLine}
+              icon={CircleArrowUp}
               disabled={hostUpdate.pending}
+              active
             />
           ) : null}
           <View style={styles.footerSpacer} />
