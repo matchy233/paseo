@@ -16,6 +16,13 @@ const TICK_WIDTH = 2;
 
 type ThemeColor = Extract<BarColor, { theme: unknown }>["theme"];
 
+const THEME_COLOR_KEYS = {
+  ink: "foreground",
+  success: "statusSuccess",
+  warning: "statusWarning",
+  danger: "statusDanger",
+} as const satisfies Record<ThemeColor, keyof Theme["colors"]>;
+
 /** Paseo rounds the hatch canvas up so a resize rarely needs a new path. */
 function hatchCanvasSide(width: number): number {
   return Math.ceil(Math.max(width, BAR_HEIGHT, 1) / CANVAS_STEP) * CANVAS_STEP;
@@ -51,19 +58,10 @@ function Hatch({ color, width, percent }: { color: BarColor; width: number; perc
 
 /** The track's tinted fill and the hatched area the window refills into. */
 function Layers({ color, width, percent }: { color: BarColor; width: number; percent: number }) {
-  styles.useVariants({ tint: "theme" in color ? color.theme : "hex" });
   const hatchPercent = 100 - percent;
-  const fillStyle = useMemo(
-    () => [
-      styles.fill,
-      "hex" in color ? { backgroundColor: color.hex } : null,
-      { width: `${percent}%` as const },
-    ],
-    [color, percent],
-  );
   return (
     <View style={[styles.layers, { width }]}>
-      <View style={fillStyle} />
+      <View testID="usage-window-fill" style={styles.fill(color, percent)} />
       {hatchPercent > 0 ? <Hatch color={color} width={width} percent={hatchPercent} /> : null}
     </View>
   );
@@ -138,22 +136,15 @@ const styles = StyleSheet.create((theme) => ({
   slice: { position: "absolute", top: 0, bottom: 0, overflow: "hidden" },
   sliceContent: { position: "absolute", top: 0, bottom: 0 },
   layers: { position: "absolute", left: 0, top: 0, bottom: 0 },
-  fill: {
+  fill: (color: BarColor, percent: number) => ({
     position: "absolute",
     left: 0,
     top: 0,
     bottom: 0,
     opacity: FILL_OPACITY,
-    variants: {
-      tint: {
-        ink: { backgroundColor: theme.colors.foreground },
-        success: { backgroundColor: theme.colors.statusSuccess },
-        warning: { backgroundColor: theme.colors.statusWarning },
-        danger: { backgroundColor: theme.colors.statusDanger },
-        hex: {},
-      },
-    },
-  },
+    width: `${percent}%`,
+    backgroundColor: "hex" in color ? color.hex : theme.colors[THEME_COLOR_KEYS[color.theme]],
+  }),
   hatch: {
     position: "absolute",
     right: 0,
