@@ -1468,8 +1468,13 @@ async function runRegression({
   await page.getByTestId("sidebar-search").click();
   await page.getByTestId("command-center-input").fill("Split pane right");
   await page.getByText("Split pane right", { exact: true }).click();
+  const visibleTabRows = originalDeck.getByTestId("workspace-tabs-row").filter({ visible: true });
+  await visibleTabRows
+    .nth(1)
+    .waitFor({ timeout: timeoutMs })
+    .catch(() => undefined);
   assert(
-    (await originalDeck.getByTestId("workspace-tabs-row").filter({ visible: true }).count()) === 2,
+    (await visibleTabRows.count()) === 2,
     "Split pane command did not produce two visible panes",
   );
   await originalDeck.getByTestId(`workspace-tab-browser_${browserId}`).last().click();
