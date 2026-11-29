@@ -137,15 +137,27 @@ export async function loadDesktopSettings(): Promise<DesktopSettings> {
   return parseDesktopSettings(await invokeDesktopCommand<unknown>("get_desktop_settings"));
 }
 
+const savedReleaseChannelListeners = new Set<(channel: ReleaseChannel) => void>();
+
+// Called after every save with the persisted channel, changed or not.
+export function subscribeSavedDesktopReleaseChannel(
+  listener: (channel: ReleaseChannel) => void,
+): () => void {
+  savedReleaseChannelListeners.add(listener);
+  return () => savedReleaseChannelListeners.delete(listener);
+}
+
 export async function updatePersistedDesktopSettings(
   updates: DesktopSettingsPatch,
 ): Promise<DesktopSettings> {
   if (!getIsElectron()) {
     return DEFAULT_DESKTOP_SETTINGS;
   }
-  return parseDesktopSettings(
+  const saved = parseDesktopSettings(
     await invokeDesktopCommand<unknown>("patch_desktop_settings", normalizePatch(updates)),
   );
+  for (const listener of savedReleaseChannelListeners) listener(saved.releaseChannel);
+  return saved;
 }
 
 export async function migrateLegacyDesktopSettings(input: {
