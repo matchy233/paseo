@@ -24,6 +24,7 @@ import {
 } from "../support/helpers/sidebar-nav-settings";
 import {
   installUsageReportsFixture,
+  routeBuiltinUsage,
   type UsageReportsFixture,
 } from "../support/helpers/usage-reports";
 import {
@@ -334,6 +335,7 @@ test.describe("Usage item", () => {
       test.setTimeout(120_000);
       const source = await installTallUsageSource();
       try {
+        await routeBuiltinUsage(page);
         await page.setViewportSize(viewport);
         await seedSidebarFooterPreferences(page, [{ key: "usage", visible: true }]);
         await gotoAppShell(page);
