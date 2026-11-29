@@ -11,6 +11,7 @@ import {
   resolveConfigFromPersisted,
   resolveReloadableConfig,
 } from "./config.js";
+import { defaultDaemonUpdateSource } from "./daemon-update-source.js";
 import { loadPersistedConfig } from "./persisted-config.js";
 
 const roots: string[] = [];
@@ -95,13 +96,13 @@ describe("server config", () => {
     expect(config.providerCatalogRefreshTimeoutMs).toBe(180_000);
   });
 
-  test("defaults the daemon update source to the npm package", async () => {
+  test("defaults the daemon update source", async () => {
     const paseoHome = await mkdtemp(path.join(os.tmpdir(), "paseo-config-update-source-"));
     roots.push(paseoHome);
 
     const config = loadConfig(paseoHome, { env: {} });
 
-    expect(config.daemonUpdateSource).toBe("@getpaseo/cli@latest");
+    expect(config.daemonUpdateSource).toBe(defaultDaemonUpdateSource());
   });
 
   test("loads the daemon update source from daemon.updateSource", async () => {
