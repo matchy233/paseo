@@ -239,8 +239,10 @@ test.describe("usage modal", () => {
       ],
     });
     await gotoAppShell(page);
-    // Three Weekly labels overflow the summary, so it falls back to compact shorthands.
-    await expectPinnedUsage(page, ["31% wk", "20% wk", "12% wk"]);
+    const summary = usageItem(page);
+    await expect(summary).toHaveAccessibleName(
+      "Usage: alpha plan Weekly 31% used, beta plan (home) Weekly 20% used, beta plan (work) Weekly 12% used",
+    );
     await openUsageFromItem(page);
     await expectUsageCardOrder(page, ["alpha:a", "beta:home", "beta:work"]);
 
@@ -258,12 +260,15 @@ test.describe("usage modal", () => {
     await setUsageCardOn(page, "beta:work", false);
     await expectUsageCardOrder(page, ["alpha:a", "beta:home"]);
     await expect(page.getByTestId("usage-report-beta:work")).toHaveCount(0);
-    await expectPinnedUsage(page, ["31% Weekly", "20% Weekly"]);
+    await expect(summary).toHaveAccessibleName(
+      "Usage: alpha plan Weekly 31% used, beta plan (home) Weekly 20% used",
+    );
 
     const stopRecording = await recordUsageCardPositionsAfterRelease(page);
     await dragUsageCardAbove(page, "beta:home", "alpha:a");
     await expectUsageCardOrder(page, ["beta:home", "alpha:a"]);
-    await expectPinnedUsage(page, ["20% Weekly", "31% Weekly"]);
+    const reorderedSummary = "Usage: beta plan (home) Weekly 20% used, alpha plan Weekly 31% used";
+    await expect(summary).toHaveAccessibleName(reorderedSummary);
     // The cards are in their new slots from the first frame after the drop.
     const framesAfterDrop = await stopRecording();
     const settled = framesAfterDrop.at(-1);
@@ -271,7 +276,7 @@ test.describe("usage modal", () => {
     expect(framesAfterDrop.filter((frame) => frame !== settled)).toEqual([]);
 
     await page.reload();
-    await expectPinnedUsage(page, ["20% Weekly", "31% Weekly"]);
+    await expect(summary).toHaveAccessibleName(reorderedSummary);
     await openUsageFromItem(page);
     await expectUsageCardOrder(page, ["beta:home", "alpha:a"]);
     await expect(page.getByTestId("usage-report-beta:work")).toHaveCount(0);
