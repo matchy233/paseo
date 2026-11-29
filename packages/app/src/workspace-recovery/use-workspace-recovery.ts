@@ -9,6 +9,7 @@ import { resolveWorkspaceRecoveryModel, type WorkspaceRecoveryController } from 
 export type { WorkspaceRecoveryController, WorkspaceRecoveryModel } from "./model";
 
 const MIN_RECOVERY_LOADING_MS = 350;
+const RESTORED_WORKSPACE_PUBLISH_WAIT_MS = 2_000;
 
 function waitForAnimationFrame(): Promise<void> {
   return new Promise((resolve) => requestAnimationFrame(() => resolve()));
@@ -23,6 +24,30 @@ async function waitForRecoveryLoadingPresentation(): Promise<void> {
 
 function waitForMinimumRecoveryLoadingTime(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, MIN_RECOVERY_LOADING_MS));
+}
+
+function hasWorkspaceDescriptor(serverId: string, workspaceId: string): boolean {
+  return useSessionStore.getState().sessions[serverId]?.workspaces.has(workspaceId) === true;
+}
+
+// The host publishes the restored workspace before it answers, but the directory replica
+// batches workspace deltas to the next frame. Ending the restore before the descriptor lands
+// shows the archived gate for a frame and drops the post-restore handoff.
+function waitForWorkspaceDescriptor(serverId: string, workspaceId: string): Promise<void> {
+  if (hasWorkspaceDescriptor(serverId, workspaceId)) {
+    return Promise.resolve();
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let unsubscribe = () => {};
+  return new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, RESTORED_WORKSPACE_PUBLISH_WAIT_MS);
+    unsubscribe = useSessionStore.subscribe(() => {
+      if (hasWorkspaceDescriptor(serverId, workspaceId)) resolve();
+    });
+  }).finally(() => {
+    clearTimeout(timer);
+    unsubscribe();
+  });
 }
 
 export function useWorkspaceRecovery(input: {
@@ -57,6 +82,7 @@ export function useWorkspaceRecovery(input: {
       await waitForRecoveryLoadingPresentation();
       await waitForMinimumRecoveryLoadingTime();
       await client.restoreWorkspace(input.workspaceId);
+      await waitForWorkspaceDescriptor(input.serverId, input.workspaceId);
     },
   });
 
