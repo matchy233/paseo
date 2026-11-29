@@ -11,6 +11,7 @@ type UpdateInfo = Pick<DaemonServerInfo, "desktopManaged" | "features">;
 
 export type HostUpdateKind = "daemon" | "desktopApp";
 
+// COMPAT(desktopAppUpdate): added after v0.18.1-matchy.3, remove gate after 2027-05-28.
 export function canUpdateDesktopApp(
   status: HostRuntimeConnectionStatus,
   serverInfo: UpdateInfo | null | undefined,
