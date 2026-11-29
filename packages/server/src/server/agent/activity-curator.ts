@@ -199,6 +199,10 @@ export function curateProjectedActivityEntries(
           activityEntry(`[Switched provider: ${item.fromProvider} -> ${item.toProvider}]`),
         );
         break;
+      // FORK(model-switch-divider)
+      case "model_switch":
+        entries.push(activityEntry(`[Switched model: ${describeModelSwitch(item)}]`));
+        break;
     }
   }
 
@@ -398,4 +402,11 @@ export function buildAgentForkContextAttachment(input: {
     boundaryCursor: selected.boundaryCursor,
     boundaryMessageId: selected.boundaryMessageId,
   };
+}
+
+// FORK(model-switch-divider)
+function describeModelSwitch(item: Extract<AgentTimelineItem, { type: "model_switch" }>): string {
+  const side = (model?: string | null, thinking?: string | null) =>
+    [model ?? "default", thinking].filter(Boolean).join(" / ");
+  return `${side(item.fromModel, item.fromThinkingOptionId)} -> ${side(item.toModel, item.toThinkingOptionId)}`;
 }
