@@ -20,7 +20,8 @@ test("Composer tools inserts a checklist, shows review status, and follows agent
     await test.step("insert a checklist at the cursor", async () => {
       await author.typeInComposer("start end", 5);
       await author.insertChecklistFromPanel();
-      await author.expectComposerText(`start${CHECKLIST} end`);
+      // The editor holds the prose after a list as its own paragraph, a blank line apart.
+      await author.expectComposerText(`start${CHECKLIST}\n end`);
     });
 
     await test.step("mark the focused agent for review from Command Center", async () => {
