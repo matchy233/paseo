@@ -75,7 +75,7 @@ function createRuntime(input: {
         }
         return inspection;
       },
-      async installLatest() {
+      async installLatest(_source: string) {
         calls.push("installLatest");
         return input.installResult ?? { exitCode: 0, stdout: "changed 42 packages", stderr: "" };
       },
@@ -92,6 +92,7 @@ async function runUpdate(input: {
   runtime: DaemonSelfUpdateRuntime;
   daemonVersion?: string | null;
   desktopManaged?: boolean;
+  updateSource?: string;
   phases?: DaemonSelfUpdatePhase[];
 }) {
   const logger = createLogger();
@@ -100,6 +101,7 @@ async function runUpdate(input: {
   const result = await updater.update({
     daemonVersion: input.daemonVersion ?? "0.1.15",
     desktopManaged: input.desktopManaged ?? false,
+    updateSource: input.updateSource ?? "@getpaseo/cli@latest",
     onProgress: (phase) => phases.push(phase),
     logger,
   });
@@ -181,6 +183,31 @@ describe("DaemonSelfUpdater", () => {
     expect(calls).toEqual(["inspect", "installLatest", "inspect"]);
   });
 
+  test("installs the configured update source", async () => {
+    const calls: RuntimeCall[] = [];
+    const installedSources: string[] = [];
+    const runtime = createRuntime({
+      calls,
+      inspections: [npmGlobalPaseoInstall("0.1.15"), npmGlobalPaseoInstall("0.1.96")],
+    });
+    const originalInstallLatest = runtime.npm.installLatest;
+    runtime.npm.installLatest = async (source: string, options) => {
+      installedSources.push(source);
+      return originalInstallLatest(source, options);
+    };
+
+    const { result } = await runUpdate({
+      runtime,
+      updateSource:
+        "https://github.com/matchy233/paseo/releases/download/v0.1.96/getpaseo-cli-0.1.96.tgz",
+    });
+
+    expect(result.success).toBe(true);
+    expect(installedSources).toEqual([
+      "https://github.com/matchy233/paseo/releases/download/v0.1.96/getpaseo-cli-0.1.96.tgz",
+    ]);
+  });
+
   test("does not run install when npm global cli is missing", async () => {
     const calls: RuntimeCall[] = [];
     const runtime = createRuntime({
@@ -260,7 +287,7 @@ describe("DaemonSelfUpdater", () => {
           calls.push("inspect");
           return npmGlobalPaseoInstall("0.1.15");
         },
-        async installLatest() {
+        async installLatest(_source: string) {
           calls.push("installLatest");
           installStartedResolve?.();
           return new Promise<CommandResult>((resolve) => {
@@ -280,6 +307,7 @@ describe("DaemonSelfUpdater", () => {
     const firstUpdate = updater.update({
       daemonVersion: "0.1.15",
       desktopManaged: false,
+      updateSource: "@getpaseo/cli@latest",
       onProgress: () => {},
       logger,
     });
@@ -289,6 +317,7 @@ describe("DaemonSelfUpdater", () => {
       updater.update({
         daemonVersion: "0.1.15",
         desktopManaged: false,
+        updateSource: "@getpaseo/cli@latest",
         onProgress: () => {},
         logger,
       }),
