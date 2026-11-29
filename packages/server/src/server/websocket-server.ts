@@ -178,6 +178,7 @@ import type { SecurityMode } from "@getpaseo/relay/e2ee";
 import type { BrowserToolsBroker } from "./browser-tools/broker.js";
 import type { DaemonRuntimeConfig } from "./session/daemon/daemon-session.js";
 import { desktopAppUpdateBroker } from "./session/daemon/desktop-app-update-broker.js";
+import { defaultDaemonUpdateSource } from "./daemon-update-source.js";
 import { DirectorySyncService } from "./directory-sync/index.js";
 import { OWNER_PERMISSIONS, type DaemonPermission } from "./authorization/index.js";
 import type { WorkspaceLabelService } from "./workspace-labels/index.js";
@@ -2543,6 +2544,8 @@ export class VoiceAssistantWebSocketServer {
       passwordManagedByEnv: passwordStatus.managedByEnv,
       localCredentialAuth: connection.authMethod === "local_credential",
       ...(desktopAppReleaseChannel ? { desktopAppReleaseChannel } : {}),
+      daemonUpdateSource:
+        this.daemonRuntimeConfig?.daemonUpdateSource ?? defaultDaemonUpdateSource(),
       ...(this.serverCapabilities ? { capabilities: this.serverCapabilities } : {}),
       features: {
         connectedHosts: true,

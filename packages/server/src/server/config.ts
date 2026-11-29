@@ -26,6 +26,7 @@ import { readSpeechSettings } from "./speech/speech-settings.js";
 import { mergeHostnames, parseHostnamesEnv, type HostnamesConfig } from "./hostnames.js";
 import { resolveGitProcessPolicy } from "../utils/git-process-scheduler.js";
 import { normalizeDaemonToolGroups, type ResolvedDaemonToolsConfig } from "./tools-config.js";
+import { defaultDaemonUpdateSource } from "./daemon-update-source.js";
 
 export {
   loadPersistedConfig,
@@ -496,6 +497,17 @@ function resolveTrustedProxiesConfig(
   );
 }
 
+function resolveDaemonUpdateSource(
+  env: NodeJS.ProcessEnv,
+  persisted: ReturnType<typeof loadPersistedConfig>,
+): string {
+  return (
+    nonEmptyEnv(env.PASEO_DAEMON_UPDATE_SOURCE) ??
+    persisted.daemon?.updateSource ??
+    defaultDaemonUpdateSource()
+  );
+}
+
 // PASEO_LISTEN can be:
 // - host:port (TCP), with optional comma-separated extra TCP listeners
 // - /path/to/socket (Unix socket)
@@ -703,6 +715,7 @@ export function resolveConfigFromPersisted(
     listen: resolveListenAddress(env, cli, persisted),
     paseoHome,
     desktopManaged: env.PASEO_DESKTOP_MANAGED === "1",
+    daemonUpdateSource: resolveDaemonUpdateSource(env, persisted),
     worktreesRoot: resolveWorktreesRoot(paseoHome, persisted),
     pluginRegistries: persisted.pluginRegistries,
     pluginRegistryUrl: env.PASEO_PLUGIN_REGISTRY,
@@ -835,6 +848,7 @@ function resolveCoreDaemonOverridePaths(
   }
   if (env.PASEO_APP_BASE_URL !== undefined) paths.push("app.baseUrl");
   if (env.PASEO_PASSWORD?.trim()) paths.push("daemon.auth.password");
+  if (env.PASEO_DAEMON_UPDATE_SOURCE !== undefined) paths.push("daemon.updateSource");
   return paths;
 }
 
