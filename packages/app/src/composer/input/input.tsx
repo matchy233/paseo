@@ -88,7 +88,7 @@ import { RenderProfile } from "@/utils/render-profiler";
 import { useComposerHeight } from "./height";
 import { ComposerInputPresentation } from "./presentation";
 import { resolveComposerInputMode, type ComposerInputMode } from "@/composer/input-mode";
-import { pasteLinkedClipboardText } from "@/composer/pasted-text";
+import { linkedClipboardMarkdown } from "@/composer/pasted-text";
 import type { NativePastedFile } from "@/composer/native-pasted-image";
 import {
   EditingTextInput,
@@ -547,7 +547,12 @@ function usePasteEffect(args: PasteEffectArgs): void {
 
       const imageFiles = collectImageFilesFromClipboardData(event.clipboardData);
       if (imageFiles.length === 0) {
-        if (pasteLinkedClipboardText(textarea, event.clipboardData)) event.preventDefault();
+        const linked = linkedClipboardMarkdown(event.clipboardData);
+        if (linked === null) return;
+        textarea.focus();
+        // Direct value assignment drops the textarea's undo history. This also emits
+        // the normal input event so the editor publishes its new draft as for typing.
+        if (textarea.ownerDocument.execCommand("insertText", false, linked)) event.preventDefault();
         return;
       }
       if (!isConnected || !onAddImages) return;
