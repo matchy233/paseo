@@ -534,10 +534,43 @@ export interface SwitchAgentProviderOptions {
   modeId?: string | null;
   thinkingOptionId?: string | null;
   providerOptions?: Record<string, unknown>;
-  text: string;
+  // FORK(mcp-cli-provider-switch): omit text, images and attachments to switch without a turn.
+  text?: string;
   messageId?: string;
   images?: Array<{ data: string; mimeType: string }>;
   attachments?: AgentProviderSwitchRequest["attachments"];
+}
+
+// FORK(mcp-cli-provider-switch)
+function isPromptlessProviderSwitch(options: SwitchAgentProviderOptions): boolean {
+  return (
+    options.text === undefined &&
+    (options.images?.length ?? 0) === 0 &&
+    (options.attachments?.length ?? 0) === 0
+  );
+}
+
+function buildProviderSwitchRequest(
+  requestId: string,
+  agentId: string,
+  options: SwitchAgentProviderOptions,
+) {
+  return {
+    type: "agent.provider.switch.request",
+    requestId,
+    agentId,
+    provider: options.provider,
+    ...(options.model !== undefined ? { model: options.model } : {}),
+    ...(options.modeId !== undefined ? { modeId: options.modeId } : {}),
+    ...(options.thinkingOptionId !== undefined
+      ? { thinkingOptionId: options.thinkingOptionId }
+      : {}),
+    ...(options.providerOptions !== undefined ? { providerOptions: options.providerOptions } : {}),
+    ...(options.text !== undefined ? { text: options.text } : {}),
+    messageId: options.messageId ?? crypto.randomUUID(),
+    images: options.images,
+    attachments: options.attachments,
+  };
 }
 
 export class AgentProviderSwitchError extends Error {
@@ -4407,26 +4440,17 @@ export class DaemonClientCore {
     if (this.lastServerInfoMessage?.features?.providerSwitching !== true) {
       throw new Error("Update the Paseo host to switch providers in an existing chat.");
     }
+    // FORK(mcp-cli-provider-switch)
+    if (
+      isPromptlessProviderSwitch(options) &&
+      this.lastServerInfoMessage?.features?.promptlessProviderSwitch !== true
+    ) {
+      throw new Error("Update the Paseo host to switch providers without sending a prompt.");
+    }
     const requestId = this.createRequestId();
-    const messageId = options.messageId ?? crypto.randomUUID();
-    const message = this.codec.parseInbound({
-      type: "agent.provider.switch.request",
-      requestId,
-      agentId,
-      provider: options.provider,
-      ...(options.model !== undefined ? { model: options.model } : {}),
-      ...(options.modeId !== undefined ? { modeId: options.modeId } : {}),
-      ...(options.thinkingOptionId !== undefined
-        ? { thinkingOptionId: options.thinkingOptionId }
-        : {}),
-      ...(options.providerOptions !== undefined
-        ? { providerOptions: options.providerOptions }
-        : {}),
-      text: options.text,
-      messageId,
-      images: options.images,
-      attachments: options.attachments,
-    });
+    const message = this.codec.parseInbound(
+      buildProviderSwitchRequest(requestId, agentId, options),
+    );
     const payload: AgentProviderSwitchResponseMessage["payload"] = await this.sendRequest({
       requestId,
       message,

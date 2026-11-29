@@ -85,6 +85,26 @@ describe("provider switching protocol", () => {
     expect(postCommitError.payload.agent?.provider).toBe("codex");
   });
 
+  it("parses a promptless agent.provider.switch.request gated on features.promptlessProviderSwitch", () => {
+    const request = SessionInboundMessageSchema.parse({
+      type: "agent.provider.switch.request",
+      requestId: "req-switch-2",
+      agentId: "agent-1",
+      provider: "codex",
+      model: "gpt-5.4",
+      messageId: "switch-2",
+    });
+    expect(request).toMatchObject({ type: "agent.provider.switch.request", provider: "codex" });
+    expect(request).not.toHaveProperty("text");
+
+    const info = ServerInfoStatusPayloadSchema.parse({
+      status: "server_info",
+      serverId: "srv-1",
+      features: { providerSwitching: true, promptlessProviderSwitch: true },
+    });
+    expect(info.features?.promptlessProviderSwitch).toBe(true);
+  });
+
   it("parses provider_switch timeline items including null toSessionId and marks them turn triggers", () => {
     const item = AgentTimelineItemPayloadSchema.parse({
       type: "provider_switch",
