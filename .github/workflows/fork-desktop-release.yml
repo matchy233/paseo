@@ -87,6 +87,17 @@ jobs:
           Copy-Item -LiteralPath "$releaseDir/$installer", "$releaseDir/$installer.blockmap", "$releaseDir/latest.yml" -Destination fork-desktop-artifact/release
           Copy-Item -LiteralPath "$releaseDir/win-unpacked/resources/app-update.yml" -Destination fork-desktop-artifact
 
+      - name: Pack and stage the CLI tarball
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm pack --workspace=@getpaseo/cli --pack-destination ./fork-desktop-artifact/release | Out-Host
+          $tarballs = Get-ChildItem ./fork-desktop-artifact/release -Filter *.tgz
+          if ($tarballs.Count -ne 1) {
+            throw "Expected exactly one CLI tarball, found $($tarballs.Count)"
+          }
+          Write-Host "Staged $($tarballs[0].Name)"
+
       - name: Upload Windows x64 build
         uses: actions/upload-artifact@v6
         with:
