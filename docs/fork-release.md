@@ -88,9 +88,11 @@ entry should show the fork version as `targetVersion`.
 ## Updating another host's desktop app
 
 Use the sidebar's **Update** button to update a fork desktop app on another connected host.
-Its Paseo Desktop app must be running, and the host must be on a version older than the fork's
-GitHub Latest release. The remote app checks its configured release channel, installs the
-available update, and relaunches.
+Its Paseo Desktop app must be running, and the host must be on a version older than the newest
+release on that app's channel: GitHub Latest for Stable, the newest `-matchy` release for Beta. The
+host's `server_info` reports the channel; an app or daemon too old to report it is compared as
+Stable. The remote app checks its configured release channel, installs the available update, and
+relaunches.
 
 The install runs with `isSilent: true`. The fork's installer is an assisted NSIS one, so without
 that flag electron-updater omits `/S` and the installer wizard opens on the remote machine and
