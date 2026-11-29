@@ -1,8 +1,8 @@
-import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
-import { type HostUpdateStage, hostUpdateProgressStore } from "@/hosts/host-update-progress";
+import { useStore } from "zustand";
+import { hostUpdateProgress, type HostUpdateStage } from "@/hosts/host-update-progress";
 
 type Translate = ReturnType<typeof useTranslation>["t"];
 
@@ -29,10 +29,7 @@ function describeStage(t: Translate, stage: HostUpdateStage): string {
 
 export function HostUpdateProgress({ title }: { title: string }) {
   const { t } = useTranslation();
-  const entries = useSyncExternalStore(
-    hostUpdateProgressStore.subscribe,
-    hostUpdateProgressStore.getSnapshot,
-  );
+  const entries = useStore(hostUpdateProgress);
   return (
     <View style={styles.lines}>
       <Text style={styles.message}>{title}</Text>
