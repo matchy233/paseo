@@ -421,6 +421,67 @@ describe("AgentManager provider switching", () => {
     expect(codex.createdSessions).toHaveLength(1);
   });
 
+  it("switches an idle agent without a prompt and hands the context to the next prompt", async () => {
+    const { cwd, manager, storage, timeline, claude, codex } = createHarness();
+    const created = await manager.createAgent({ provider: "claude", cwd }, randomUUID(), {});
+    await runAndWaitIdle(manager, created.id, "Explain the parser", "msg-1");
+
+    const switched = await manager.switchAgentProvider(created.id, {
+      toProvider: "codex",
+      model: "gpt-5.4",
+      thinkingOptionId: "high",
+      messageId: "switch-1",
+    });
+
+    expect(switched.agent.provider).toBe("codex");
+    expect(switched.handoffPrompt).toBeNull();
+    expect(claude.createdSessions[0]!.closed).toBe(true);
+    expect(codex.createdSessions[0]!.receivedPrompts).toEqual([]);
+    expect(manager.getAgent(created.id)?.lifecycle).toBe("idle");
+    const stored = await storage.get(created.id);
+    expect(stored?.provider).toBe("codex");
+    expect(stored?.config).toMatchObject({ model: "gpt-5.4", thinkingOptionId: "high" });
+    const rowsAfterSwitch = await timeline.readRows({ agentId: created.id });
+    expect(rowsAfterSwitch.at(-1)?.item).toMatchObject({
+      type: "provider_switch",
+      fromProvider: "claude",
+      toProvider: "codex",
+    });
+
+    await runAndWaitIdle(manager, created.id, "Now fix the bug", "msg-2");
+    const delivered = renderProviderPromptText(
+      codex.createdSessions[0]!.receivedPrompts[0]!.prompt,
+    );
+    expect(delivered).toContain("<chat-history-summary>");
+    expect(delivered).toContain("Explain the parser");
+    expect(delivered).toContain("Now fix the bug");
+    const promptRow = (await timeline.readRows({ agentId: created.id })).find(
+      (r) => r.item.type === "user_message" && r.item.messageId === "msg-2",
+    );
+    expect(promptRow?.item).toMatchObject({ type: "user_message", text: "Now fix the bug" });
+  });
+
+  it("switches a closed agent without a prompt", async () => {
+    const { cwd, manager, claude, codex } = createHarness();
+    const created = await manager.createAgent({ provider: "claude", cwd }, randomUUID(), {});
+    await runAndWaitIdle(manager, created.id, "Stored turn", "msg-1");
+    await manager.closeAgent(created.id);
+
+    const switched = await manager.switchAgentProvider(created.id, {
+      toProvider: "codex",
+      messageId: "switch-1",
+    });
+
+    expect(switched.agent.provider).toBe("codex");
+    expect(claude.resumeCalls).toBe(0);
+    await runAndWaitIdle(manager, created.id, "Continue", "msg-2");
+    const delivered = renderProviderPromptText(
+      codex.createdSessions[0]!.receivedPrompts[0]!.prompt,
+    );
+    expect(delivered).toContain("<chat-history-summary>");
+    expect(delivered).toContain("Stored turn");
+  });
+
   it("heals crash recovery for marker_committed with null targetPersistence through ensureAgentLoaded and re-injects context on turn 1", async () => {
     const { cwd, manager, storage, timeline, logger, codex } = createHarness();
     codex.initialPersistenceNull = true;

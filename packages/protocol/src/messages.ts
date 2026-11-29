@@ -2450,7 +2450,9 @@ export const AgentProviderSwitchRequestSchema = z.object({
   modeId: z.string().nullable().optional(),
   thinkingOptionId: z.string().nullable().optional(),
   providerOptions: z.record(z.string(), z.unknown()).optional(),
-  text: z.string(),
+  // FORK(mcp-cli-provider-switch): omit text, images and attachments to switch without
+  // starting a turn; the next prompt carries the handoff.
+  text: z.string().optional(),
   messageId: z.string().min(1),
   images: z.array(ImageAttachmentSchema).optional(),
   attachments: AgentAttachmentsSchema,
@@ -4309,6 +4311,9 @@ export const ServerInfoStatusPayloadSchema = z
         timelineRewindOperations: z.boolean().optional(),
         // COMPAT(providerSwitching): added in v0.18.0, remove gate after 2027-05-25.
         providerSwitching: z.boolean().optional(),
+        // FORK(mcp-cli-provider-switch)
+        // COMPAT(promptlessProviderSwitch): added in v0.18.1, remove gate after 2027-05-29.
+        promptlessProviderSwitch: z.boolean().optional(),
         // COMPAT(agentTimelinePromptIndex): added in v0.2.X, drop the gate when floor >= v0.2.X.
         agentTimelinePromptIndex: z.boolean().optional(),
         // COMPAT(agentHistorySearch): added in v0.3.0, remove gate after 2027-02-07.
