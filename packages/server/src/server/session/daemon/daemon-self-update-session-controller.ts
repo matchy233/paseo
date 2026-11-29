@@ -26,6 +26,7 @@ export interface DaemonSelfUpdateSessionControllerOptions {
   clientId: string;
   daemonVersion: string | null;
   desktopManaged?: boolean;
+  updateSource: string;
   emit: (msg: SessionOutboundMessage) => void;
   emitLifecycleIntent: (intent: DaemonSelfUpdateRestartIntent) => void;
   sessionLogger: pino.Logger;
@@ -40,6 +41,7 @@ export class DaemonSelfUpdateSessionController {
   private readonly clientId: string;
   private readonly daemonVersion: string | null;
   private readonly desktopManaged: boolean;
+  private readonly updateSource: string;
   private readonly emit: (msg: SessionOutboundMessage) => void;
   private readonly emitLifecycleIntent: (intent: DaemonSelfUpdateRestartIntent) => void;
   private readonly sessionLogger: pino.Logger;
@@ -49,6 +51,7 @@ export class DaemonSelfUpdateSessionController {
     this.clientId = options.clientId;
     this.daemonVersion = options.daemonVersion;
     this.desktopManaged = options.desktopManaged === true;
+    this.updateSource = options.updateSource;
     this.emit = options.emit;
     this.emitLifecycleIntent = options.emitLifecycleIntent;
     this.sessionLogger = options.sessionLogger;
@@ -69,6 +72,7 @@ export class DaemonSelfUpdateSessionController {
       const result = await this.updater.update({
         daemonVersion: previousVersion,
         desktopManaged: this.desktopManaged,
+        updateSource: this.updateSource,
         onProgress: (phase) => this.emitProgress(msg.requestId, phase),
         logger: this.sessionLogger,
       });

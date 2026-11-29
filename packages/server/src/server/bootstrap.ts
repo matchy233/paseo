@@ -375,6 +375,7 @@ export interface PaseoDaemonConfig {
   paseoHome: string;
   daemonVersion?: string;
   desktopManaged?: boolean;
+  daemonUpdateSource: string;
   worktreesRoot?: string;
   corsAllowedOrigins: string[];
   allowedHosts?: HostnamesConfig;
@@ -2115,6 +2116,7 @@ async function assemblePaseoDaemon({
                   return appBaseUrl;
                 },
                 desktopManaged: config.desktopManaged === true,
+                daemonUpdateSource: config.daemonUpdateSource,
                 getRelayConfig: () => ({
                   ...(relayRuntime?.getConfig() ?? {
                     enabled: daemonConfigStore.get().relay?.enabled ?? relayEnabled,
