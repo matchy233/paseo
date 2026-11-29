@@ -164,9 +164,11 @@ async function performQuitAndInstall(
   },
 ): Promise<void> {
   if (onBeforeQuit) await onBeforeQuit();
+  // FORK(desktop-remote-update): a non-silent NSIS install opens the installer wizard and
+  // waits for a human, which strands a remote update started from another host.
   const launch = await runtime.quitAndInstall({
     targetVersion,
-    isSilent: !restart,
+    isSilent: true,
     isForceRunAfter: restart,
   });
   if (!launch.started) {
