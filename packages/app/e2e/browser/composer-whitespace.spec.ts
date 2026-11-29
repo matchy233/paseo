@@ -501,7 +501,7 @@ test("image paste stays attached to the active editor across fullscreen entry an
     await selectComposerDraftRange(page, draft.length, draft.length);
     expect(await pasteComposerTestImage(page)).toBe(true);
     await expect(page.getByTestId("composer-image-attachment-pill")).toHaveCount(1);
-    await expectComposerText(composerLocator(page), `${draft} [Image #1] `);
+    await expectComposerText(composerLocator(page), draft);
     await enterComposerFullscreen(page);
     expect(await pasteComposerTestImage(page)).toBe(true);
     await exitComposerFullscreen(page);
