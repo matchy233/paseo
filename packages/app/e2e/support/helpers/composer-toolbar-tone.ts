@@ -44,9 +44,12 @@ export function expectIconOnlyGlyph(tone: ComposerControlTone, name: string): vo
   expect(tone.glyph, `${name} paints a glyph`).not.toBeNull();
 }
 
-/** The color the browser paints in a text input's placeholder. */
+/** The color the browser paints in the empty rich editor's placeholder. */
 export async function readComposerPlaceholderTone(input: Locator): Promise<string | null> {
-  return input.evaluate((element) => getComputedStyle(element, "::placeholder").color);
+  return input.evaluate((element) => {
+    const paragraph = element.querySelector("p.is-editor-empty[data-placeholder]");
+    return paragraph && getComputedStyle(paragraph, "::before").color;
+  });
 }
 
 /** The color the browser paints for a text node. */
