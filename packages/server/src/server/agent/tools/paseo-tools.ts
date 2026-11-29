@@ -11,6 +11,7 @@ import {
   type ToolHosts,
 } from "../host-operations/index.js";
 import { AgentDirectory } from "../directory.js";
+import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { z } from "zod";
 import { ensureValidJson } from "../../json-utils.js";
@@ -357,6 +358,15 @@ function resolveScheduleProviderAndModel(params: {
     provider: provider,
     model,
   };
+}
+
+// FORK(mcp-cli-provider-switch): an explicit settings.model wins over the provider/model shorthand.
+function splitUpdateProviderModel<T extends { provider?: string; model?: string | null }>(
+  settings: T,
+): T {
+  if (settings.provider === undefined || !settings.provider.includes("/")) return settings;
+  const { provider, model } = resolveRequiredProviderModel(settings.provider);
+  return { ...settings, provider, model: settings.model !== undefined ? settings.model : model };
 }
 
 function resolveScheduleUpdateProviderAndModel(params: {
@@ -1149,6 +1159,10 @@ function createToolCatalog(
     .strict();
   const UpdateAgentSettingsInputSchema = z
     .object({
+      // FORK(mcp-cli-provider-switch)
+      provider: ProviderOrProviderModelInputSchema.optional().describe(
+        "Provider or provider/model. A different provider switches the idle agent in place, keeping its id and history; the next prompt carries the chat context.",
+      ),
       modeId: z.string().optional().describe("Session mode ID."),
       model: z.string().nullable().optional().describe("Model ID. Pass null to clear."),
       thinkingOptionId: z
@@ -2344,7 +2358,8 @@ function createToolCatalog(
     "update_agent",
     {
       title: "Update agent",
-      description: "Update an agent name, labels, and/or runtime settings.",
+      description:
+        "Update an agent name, labels, and/or runtime settings (model, modeId, thinkingOptionId, features). Set settings.provider to a different provider to switch an idle agent in place, for example when its provider hits a rate limit; the agent keeps its id and history, and its next prompt carries the chat context.",
       inputSchema: {
         agentId: z.string(),
         name: z.string().optional(),
@@ -2357,7 +2372,29 @@ function createToolCatalog(
         success: z.boolean(),
       },
     },
-    async ({ agentId, name, labels, settings }) => {
+    async ({ agentId, name, labels, settings: rawSettings }) => {
+      // FORK(mcp-cli-provider-switch)
+      const settings = rawSettings ? splitUpdateProviderModel(rawSettings) : undefined;
+      const currentProvider =
+        settings?.provider === undefined
+          ? undefined
+          : (agentManager.getAgent(agentId)?.provider ??
+            (await agentStorage.get(agentId))?.provider);
+      if (settings?.provider !== undefined && settings.provider !== currentProvider) {
+        await agentManager.switchAgentProvider(agentId, {
+          toProvider: settings.provider,
+          model: settings.model,
+          modeId: settings.modeId,
+          thinkingOptionId: settings.thinkingOptionId,
+          providerOptions: settings.features,
+          messageId: randomUUID(),
+        });
+        await updateAgentCommand({ agentManager }, { agentId, name, labels });
+        return {
+          content: [],
+          structuredContent: ensureValidJson({ success: true }),
+        };
+      }
       if (settings?.modeId !== undefined) {
         await agentManager.setAgentMode(agentId, settings.modeId);
       }
