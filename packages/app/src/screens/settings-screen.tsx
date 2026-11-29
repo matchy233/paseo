@@ -81,6 +81,8 @@ import { getExternalProtocolApprovalsHandle } from "@/external-protocol";
 import { IntegrationsSection } from "@/desktop/components/integrations-section";
 import { isElectronRuntime } from "@/desktop/host";
 import { useDesktopSettings, type DesktopUpdateMode } from "@/desktop/settings/desktop-settings";
+import type { DesktopAppUpdateStatus } from "@/desktop/updates/desktop-app-updater";
+import type { DesktopAppUpdateCheckResult } from "@/desktop/updates/desktop-updates";
 import { useDesktopAppUpdater } from "@/desktop/updates/use-desktop-app-updater";
 import { formatVersionWithPrefix } from "@/desktop/updates/desktop-updates";
 import { resolveAppVersion } from "@/utils/app-version";
@@ -663,6 +665,19 @@ function getUpdateButtonLabel(
   return t("settings.about.updates.update");
 }
 
+// The "available" status text already names the ready version, so the hint would repeat it.
+function getReadyToInstallHint(
+  t: TFunction,
+  status: DesktopAppUpdateStatus,
+  availableUpdate: DesktopAppUpdateCheckResult | null,
+): string | null {
+  if (status === "available" || availableUpdate?.readyToInstall !== true) return null;
+  if (!availableUpdate.latestVersion) return null;
+  return t("settings.about.updates.readyToInstall", {
+    version: formatVersionWithPrefix(availableUpdate.latestVersion),
+  });
+}
+
 function getUpdateModeDescription(t: TFunction, mode: DesktopUpdateMode): string {
   if (mode === "off") return t("settings.about.autoUpdate.descriptions.off");
   if (mode === "notify") return t("settings.about.autoUpdate.descriptions.notify");
@@ -775,7 +790,7 @@ function DesktopAppUpdateRow() {
 
   const isUpdateReady = availableUpdate?.readyToInstall === true;
   const isUpdateActionable = status === "available" && availableUpdate?.hasUpdate === true;
-  const readyUpdateVersion = isUpdateReady ? availableUpdate?.latestVersion : null;
+  const readyToInstallHint = getReadyToInstallHint(t, status, availableUpdate);
   const actionableVersion = isUpdateActionable ? availableUpdate?.latestVersion : null;
   const downloadPercent =
     (isInstalling || status === "pending") && downloadProgress
@@ -835,16 +850,12 @@ function DesktopAppUpdateRow() {
           testID="settings-about-update-mode"
         />
       </View>
-      <View style={[settingsStyles.row, settingsStyles.rowBorder]}>
-        <View style={settingsStyles.rowContent}>
+      <View style={[settingsStyles.row, settingsStyles.rowBorder, styles.aboutUpdateRow]}>
+        <View style={[settingsStyles.rowContent, styles.aboutUpdateContent]}>
           <Text style={settingsStyles.rowTitle}>{t("settings.about.updates.label")}</Text>
           <Text style={settingsStyles.rowHint}>{statusText}</Text>
-          {readyUpdateVersion ? (
-            <Text style={settingsStyles.rowHint}>
-              {t("settings.about.updates.readyToInstall", {
-                version: formatVersionWithPrefix(readyUpdateVersion),
-              })}
-            </Text>
+          {readyToInstallHint ? (
+            <Text style={settingsStyles.rowHint}>{readyToInstallHint}</Text>
           ) : null}
           {downloadPercent !== null ? <DesktopUpdateProgressBar percent={downloadPercent} /> : null}
           {errorMessage ? <Text style={styles.aboutErrorText}>{errorMessage}</Text> : null}
@@ -1847,9 +1858,20 @@ const styles = StyleSheet.create((theme) => ({
   aboutCommunity: {
     marginTop: theme.spacing[4],
   },
+  // Wraps the actions below the text once the text column would drop under its basis,
+  // instead of squeezing the text to a few characters per line.
+  aboutUpdateRow: {
+    flexWrap: "wrap",
+    rowGap: theme.spacing[3],
+  },
+  aboutUpdateContent: {
+    flexBasis: 240,
+    minWidth: 0,
+  },
   aboutUpdateActions: {
     flexDirection: "row",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: theme.spacing[2],
   },
   aboutUpdateProgressTrack: {
