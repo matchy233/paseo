@@ -421,6 +421,22 @@ second line'`,
     expect(curateAgentActivity(timeline)).toBe("[User] /compact");
   });
 
+  // FORK(model-switch-divider)
+  it("renders model switches with the default model and thinking on each side", () => {
+    const result = curateAgentActivity([
+      {
+        type: "model_switch",
+        provider: "claude",
+        fromModel: null,
+        toModel: "sonnet",
+        fromThinkingOptionId: "medium",
+        toThinkingOptionId: null,
+      },
+    ]);
+
+    expect(result).toContain("[Switched model: default / medium -> sonnet]");
+  });
+
   it("truncates to maxItems", () => {
     const timeline: AgentTimelineItem[] = [
       { type: "user_message", text: "Message 1" },
