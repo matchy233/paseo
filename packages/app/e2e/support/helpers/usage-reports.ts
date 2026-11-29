@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { UsageReportEntry } from "@getpaseo/protocol/messages";
+import { USAGE_PLUGIN_ID } from "@/usage/plugin-target";
 import { daemonWsRoutePattern, wsRoutePatternForPort } from "./daemon-port";
 
 export interface UsageListRequest {
@@ -44,6 +45,10 @@ export type UsageListResponse =
   | { stream: Array<UsageReportEntry | Promise<unknown>> };
 
 type WebSocketMessage = string | Buffer;
+interface SessionEnvelope {
+  type?: unknown;
+  message?: { type?: unknown; payload?: Record<string, unknown> };
+}
 
 function parseJson(message: WebSocketMessage): unknown {
   const raw = typeof message === "string" ? message : message.toString("utf8");
@@ -62,16 +67,48 @@ function getSessionMessage(message: WebSocketMessage): Record<string, unknown> |
   return envelope.message as Record<string, unknown>;
 }
 
+function readTextEnvelope(message: WebSocketMessage): SessionEnvelope | null {
+  return typeof message === "string" ? (parseJson(message) as SessionEnvelope | null) : null;
+}
+
+function withoutCostUsagePlugin(envelope: SessionEnvelope | null): string | null {
+  const payload = envelope?.message?.payload;
+  if (
+    envelope?.type !== "session" ||
+    envelope.message?.type !== "plugin.catalog.get.response" ||
+    !Array.isArray(payload?.plugins)
+  ) {
+    return null;
+  }
+  return JSON.stringify({
+    ...envelope,
+    message: {
+      ...envelope.message,
+      payload: {
+        ...payload,
+        plugins: payload.plugins.filter((plugin: { id: string }) => plugin.id !== USAGE_PLUGIN_ID),
+      },
+    },
+  });
+}
+
+export async function routeBuiltinUsage(page: Page): Promise<void> {
+  await page.routeWebSocket(daemonWsRoutePattern(), (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((message) => ws.send(filterUsagePluginCatalog(message)));
+  });
+}
+
+export function filterUsagePluginCatalog(message: WebSocketMessage): WebSocketMessage {
+  return withoutCostUsagePlugin(readTextEnvelope(message)) ?? message;
+}
+
 function withUsageSupportFeature(
-  message: WebSocketMessage,
+  envelope: SessionEnvelope | null,
   enabled: boolean,
   providerUsageListOnly: boolean,
   usageSettingSupported: boolean,
 ): string | null {
-  const envelope = parseJson(message) as {
-    type?: unknown;
-    message?: { type?: unknown; payload?: Record<string, unknown> };
-  } | null;
   const payload = envelope?.message?.payload;
   if (
     envelope?.type !== "session" ||
@@ -262,25 +299,26 @@ export async function installUsageReportsFixture(
     });
 
     server.onMessage((message) => {
-      const serverInfo =
-        typeof message === "string"
-          ? withUsageSupportFeature(
-              message,
-              isUsageSupported(),
-              providerUsageListOnly,
-              options.usageSettingSupported ?? true,
-            )
-          : null;
+      const envelope = readTextEnvelope(message);
+      // These reports exercise the built-in Usage UI on a host without the Cost & usage plugin.
+      const fixtureMessage =
+        withoutCostUsagePlugin(envelope) ??
+        withUsageSupportFeature(
+          envelope,
+          isUsageSupported(),
+          providerUsageListOnly,
+          options.usageSettingSupported ?? true,
+        );
       const scope = agentUsageScope(message);
       if (scope && usageScopes.get(scope.agentId) !== scope.key) {
         usageScopes.set(scope.agentId, scope.key);
         usageScopeCounts.set(scope.agentId, (usageScopeCounts.get(scope.agentId) ?? 0) + 1);
         // The app must hold the new scope before a test acts on it.
-        ws.send(serverInfo ?? message);
+        ws.send(fixtureMessage ?? message);
         usageScopeCounter(scope.agentId).increment();
         return;
       }
-      ws.send(serverInfo ?? message);
+      ws.send(fixtureMessage ?? message);
     });
   });
 
