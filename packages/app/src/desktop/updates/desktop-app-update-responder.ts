@@ -1,6 +1,9 @@
 import type { DesktopAppUpdatePhase, SessionOutboundMessage } from "@getpaseo/protocol/messages";
 import { getDesktopDaemonStatus } from "@/desktop/daemon/desktop-daemon";
-import { loadDesktopSettings } from "@/desktop/settings/desktop-settings";
+import {
+  loadDesktopSettings,
+  subscribeSavedDesktopReleaseChannel,
+} from "@/desktop/settings/desktop-settings";
 import {
   checkDesktopAppUpdate,
   installDesktopAppUpdate,
@@ -30,7 +33,7 @@ export interface DesktopAppUpdateResponderClient {
     serverId: string;
     features?: { desktopAppUpdate?: boolean };
   } | null;
-  registerDesktopAppUpdater(): {
+  registerDesktopAppUpdater(options?: { releaseChannel?: string }): {
     ready: Promise<unknown>;
     subscribe(observer: {
       snapshot(): void;
@@ -54,6 +57,7 @@ export interface DesktopAppUpdateResponderDeps {
   readLocalDaemonServerId(): Promise<string>;
   sleep(ms: number): Promise<void>;
   readReleaseChannel(): Promise<DesktopReleaseChannel>;
+  subscribeSavedReleaseChannel(listener: (channel: DesktopReleaseChannel) => void): () => void;
   check(input: {
     releaseChannel: DesktopReleaseChannel;
     intent: "manual";
@@ -69,6 +73,7 @@ const defaultDeps: DesktopAppUpdateResponderDeps = {
   readLocalDaemonServerId: async () => (await getDesktopDaemonStatus()).serverId,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   readReleaseChannel: async () => (await loadDesktopSettings()).releaseChannel,
+  subscribeSavedReleaseChannel: subscribeSavedDesktopReleaseChannel,
   check: checkDesktopAppUpdate,
   install: installDesktopAppUpdate,
   subscribeDownloadProgress: subscribeDesktopAppUpdateDownloadProgress,
@@ -232,6 +237,18 @@ async function retryRegistration(
   }
 }
 
+// Other hosts treat a registration without a channel as Stable.
+async function readRegistrationChannel(
+  deps: Pick<DesktopAppUpdateResponderDeps, "readReleaseChannel">,
+): Promise<DesktopReleaseChannel | undefined> {
+  try {
+    return await deps.readReleaseChannel();
+  } catch (error) {
+    console.warn("Could not read the desktop release channel", error);
+    return undefined;
+  }
+}
+
 interface RegistrationAttempt {
   release?: () => void;
 }
@@ -246,6 +263,7 @@ export function mountDesktopAppUpdateResponder(
   let connected = false;
   let registering: RegistrationAttempt | undefined;
   let unregister: (() => void) | undefined;
+  let registeredChannel: DesktopReleaseChannel | undefined;
   const update = createUpdateHandler(client, deps);
 
   const registerOnce = async (attempt: RegistrationAttempt, serverId: string) => {
@@ -253,8 +271,10 @@ export function mountDesktopAppUpdateResponder(
     if (registering !== attempt) return true;
     if (!localServerId) return false;
     if (localServerId !== serverId) return true;
+    const releaseChannel = await readRegistrationChannel(deps);
+    if (registering !== attempt) return true;
 
-    const registration = client.registerDesktopAppUpdater();
+    const registration = client.registerDesktopAppUpdater({ releaseChannel });
     let unsubscribe: (() => void) | undefined;
     const release = () => {
       unsubscribe?.();
@@ -277,6 +297,7 @@ export function mountDesktopAppUpdateResponder(
       await registration.ready;
       if (registering === attempt) {
         unregister = release;
+        registeredChannel = releaseChannel;
         registering = undefined;
       }
     } catch (error) {
@@ -316,8 +337,17 @@ export function mountDesktopAppUpdateResponder(
     if (connected) startRegistration();
     else cancelRegistration();
   });
+  const stopFollowingChannel = deps.subscribeSavedReleaseChannel((channel) => {
+    if (registering) cancelRegistration();
+    else if (unregister && channel !== registeredChannel) {
+      unregister();
+      unregister = undefined;
+    } else return;
+    startRegistration();
+  });
   return () => {
     stop();
+    stopFollowingChannel();
     connected = false;
     cancelRegistration();
     unregister?.();
