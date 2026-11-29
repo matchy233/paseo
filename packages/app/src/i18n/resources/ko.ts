@@ -457,6 +457,7 @@ export const ko: TranslationResources = {
     providerSwitch: {
       switched: "{{from}}에서 {{to}}(으)로 전환됨",
       contextSummary: "{{count}}개 항목 전달됨 ({{chars}} / {{budget}}자)",
+      nativeResume: "같은 세션을 이어서 전체 기록을 유지했습니다",
       trimmed: "생략됨: {{reasons}}",
       reasonTailWindow: "창 범위를 벗어난 이전 기록",
       reasonCharBudget: "문자 수 제한",

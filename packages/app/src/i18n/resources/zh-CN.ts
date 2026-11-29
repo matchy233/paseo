@@ -456,6 +456,7 @@ export const zhCN: TranslationResources = {
     providerSwitch: {
       switched: "已从 {{from}} 切换到 {{to}}",
       contextSummary: "已传递 {{count}} 项上下文（{{chars}} / {{budget}} 字符）",
+      nativeResume: "沿用同一会话，完整历史保留",
       trimmed: "已裁剪：{{reasons}}",
       reasonTailWindow: "超出窗口的早期历史",
       reasonCharBudget: "字符预算限制",
