@@ -5361,8 +5361,11 @@ export class DaemonClientCore {
   }
 
   // FORK(desktop-remote-update)
-  requestDesktopAppUpdate(): Promise<DaemonDesktopAppUpdateResponse["payload"]> {
+  // Callers that follow daemon.desktop_app.update.progress pass their own requestId so they can
+  // tell one host's reports from another's.
+  requestDesktopAppUpdate(requestId?: string): Promise<DaemonDesktopAppUpdateResponse["payload"]> {
     return this.sendCorrelatedSessionRequest({
+      requestId,
       message: { type: "daemon.desktop_app.update.request" },
       responseType: "daemon.desktop_app.update.response",
       timeout: 120_000,
@@ -5383,6 +5386,12 @@ export class DaemonClientCore {
     response: Extract<SessionInboundMessage, { type: "desktop.app_updater.execute.response" }>,
   ): Promise<void> {
     return this.sendSessionMessageStrict(response);
+  }
+
+  sendDesktopAppUpdaterExecuteProgress(
+    progress: Extract<SessionInboundMessage, { type: "desktop.app_updater.execute.progress" }>,
+  ): Promise<void> {
+    return this.sendSessionMessageStrict(progress);
   }
 
   // ============================================================================
