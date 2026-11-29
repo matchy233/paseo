@@ -66,20 +66,20 @@ const styles = StyleSheet.create((theme) => ({
  * One host’s usage for the Usage modal, and its title-row controls: null when there is nothing to
  * control, so the header leaves no empty island.
  */
-export function useHostUsageWithControls(hostSelection: UsageHostSelection): {
+export function useHostUsageWithControls(hostSelection: UsageHostSelection | undefined): {
   view: UsageView;
   display: UsageDisplay;
   refresh: () => void;
   controls: ReactElement | null;
   openOptions: () => void;
 } {
-  const { view, refresh } = useHostUsage(hostSelection.serverId);
+  const { view, refresh } = useHostUsage(hostSelection?.serverId ?? null);
   const { display } = useUsageDisplay(view.kind === "ready" ? view.reports : []);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const openOptions = useCallback(() => setOptionsOpen(true), []);
   const controls = useMemo(
     () =>
-      hasUsageControls(view, hostSelection) ? (
+      hostSelection && hasUsageControls(view, hostSelection) ? (
         // Keyed by host, so state one host's controls hold, such as a failed setting change,
         // never shows on another's.
         <UsageControls
