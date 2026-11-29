@@ -79,16 +79,30 @@ Beta install gets betas and stable releases alike. The fork maps Beta to electro
 channel skips every tag whose first prerelease identifier is not `alpha` or `beta`, which is every
 fork tag.
 
-Use the sidebar's **Update** button to update a fork desktop app on another connected host.
-Its Paseo Desktop app must be running, and the host must be on a version older than the fork's
-GitHub Latest release. The remote app checks its configured release channel, installs the
-available update, and relaunches.
-
 To verify an install, open `resources\app-update.yml` in the installed Paseo folder (usually
 `%LOCALAPPDATA%\Programs\Paseo` for a per-user install). Compare its values with the artifact
 above. Then go to **Settings → About → App updates** and select **Check**. On the current release, the app reports
 that it is up to date. In `%APPDATA%\Paseo\logs\main.log`, the `[auto-updater] check completed`
 entry should show the fork version as `targetVersion`.
+
+## Updating another host's desktop app
+
+Use the sidebar's **Update** button to update a fork desktop app on another connected host.
+Its Paseo Desktop app must be running, and the host must be on a version older than the fork's
+GitHub Latest release. The remote app checks its configured release channel, installs the
+available update, and relaunches.
+
+The install runs with `isSilent: true`. The fork's installer is an assisted NSIS one, so without
+that flag electron-updater omits `/S` and the installer wizard opens on the remote machine and
+waits for a human nobody is sitting in front of.
+
+The remote app answers `accepted` before it installs, not after. Installing calls
+`stopDesktopDaemon`, and a desktop host's daemon is the app's own child, so the connection that
+would carry a later answer is gone by the time there is anything to say. Everything after that
+answer arrives as `daemon.desktop_app.update.progress`: the phase it reached, each whole percent of
+the download, and, when something fails, one last report carrying the error. That report is the
+only way a failure after `accepted` reaches the host that asked. The asking host then watches
+`server_info.version` for the new version, because its own connection dies with that daemon.
 
 ## Fork settings and rebases
 
