@@ -188,6 +188,8 @@ const StoredTimelineItemSchema = z.discriminatedUnion("kind", [
       budgetChars: z.number().int().positive(),
       omittedReasons: z.array(z.string()).optional(),
     }),
+    // FORK(same-harness-native-resume)
+    handoffMode: z.enum(["native_resume", "text_handoff"]).optional(),
   }),
   // FORK(model-switch-divider)
   z.strictObject({
@@ -530,6 +532,8 @@ function serializeProviderSwitchItem(
     ...(item.fromSessionId !== undefined ? { fromSessionId: item.fromSessionId } : {}),
     ...(item.toSessionId !== undefined ? { toSessionId: item.toSessionId } : {}),
     context: item.context,
+    // FORK(same-harness-native-resume)
+    ...(item.handoffMode !== undefined ? { handoffMode: item.handoffMode } : {}),
   };
 }
 
@@ -666,6 +670,8 @@ function deserializeProviderSwitchItem(
     ...(item.fromSessionId !== undefined ? { fromSessionId: item.fromSessionId } : {}),
     ...(item.toSessionId !== undefined ? { toSessionId: item.toSessionId } : {}),
     context: item.context,
+    // FORK(same-harness-native-resume)
+    ...(item.handoffMode !== undefined ? { handoffMode: item.handoffMode } : {}),
   };
 }
 
