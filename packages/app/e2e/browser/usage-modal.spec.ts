@@ -13,7 +13,9 @@ import { installDaemonWebSocketGate } from "../support/helpers/daemon-websocket-
 import { getServerId } from "../support/helpers/server-id";
 import { seedSidebarFooterPreferences } from "../support/helpers/sidebar-nav-settings";
 import {
+  filterUsagePluginCatalog,
   installUsageReportsFixture,
+  routeBuiltinUsage,
   type UsageListRequest,
   type UsageReportsFixture,
 } from "../support/helpers/usage-reports";
@@ -78,6 +80,7 @@ test.use({
 // These tests read the sidebar summary and pin windows, which both need the Usage item on.
 test.beforeEach(async ({ page }) => {
   await seedSidebarFooterPreferences(page, [{ key: "usage", visible: true }]);
+  await routeBuiltinUsage(page);
 });
 
 function forcedRefreshes(usage: UsageReportsFixture): UsageListRequest[] {
@@ -983,7 +986,9 @@ test("Refresh all keeps quota visible after a timeout and shows only reset detai
   const reading = new Date();
   const login = await installLoginUsage(usageReading(reading, 40));
   try {
-    const transport = await installDaemonWebSocketGate(page);
+    const transport = await installDaemonWebSocketGate(page, {
+      mapServerMessage: filterUsagePluginCatalog,
+    });
     await openCompactUsageWithClock(page, reading);
     await expectQuota(page, "40% used", exhaustionClock);
 
@@ -1005,7 +1010,9 @@ test("a card refresh timeout is visible alongside a newer quota forecast", async
   const reading = new Date();
   const login = await installLoginUsage(usageReading(reading, 40));
   try {
-    const transport = await installDaemonWebSocketGate(page);
+    const transport = await installDaemonWebSocketGate(page, {
+      mapServerMessage: filterUsagePluginCatalog,
+    });
     await openCompactUsageWithClock(page, reading);
     await expectQuota(page, "40% used", exhaustionClock);
 
