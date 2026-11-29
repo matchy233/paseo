@@ -67,6 +67,7 @@ function sourceTimelineItem(item: StreamItem): AgentTimelineItem | null {
       };
     case "plugin":
     case "provider_switch":
+    case "model_switch": // FORK(model-switch-divider)
     case "turn_summary":
       return null;
   }
