@@ -41,6 +41,7 @@ import {
   TodoListCard,
   CompactionMarker,
   ProviderSwitchMarker,
+  ModelSwitchMarker,
   MessageOuterSpacingProvider,
   type InlinePathTarget,
 } from "@/components/message";
@@ -1092,6 +1093,19 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
                 fromModel={item.fromModel}
                 toModel={item.toModel}
                 context={item.context}
+              />
+            );
+
+          // FORK(model-switch-divider)
+          case "model_switch":
+            return (
+              <ModelSwitchMarker
+                serverId={resolvedServerId}
+                provider={item.provider}
+                fromModel={item.fromModel}
+                toModel={item.toModel}
+                fromThinkingOptionId={item.fromThinkingOptionId}
+                toThinkingOptionId={item.toThinkingOptionId}
               />
             );
 
