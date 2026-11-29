@@ -96,7 +96,8 @@ jobs:
           if ($tarballs.Count -ne 1) {
             throw "Expected exactly one CLI tarball, found $($tarballs.Count)"
           }
-          Write-Host "Staged $($tarballs[0].Name)"
+          Move-Item -LiteralPath $tarballs[0].FullName -Destination ./fork-desktop-artifact/release/paseo-cli.tgz
+          Write-Host "Staged paseo-cli.tgz"
 
       - name: Upload Windows x64 build
         uses: actions/upload-artifact@v6
