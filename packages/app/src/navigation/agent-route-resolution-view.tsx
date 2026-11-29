@@ -2,6 +2,7 @@ import { Text, View } from "react-native";
 import { ArrowLeftToLine, RotateCw, Settings } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import type { AgentRouteResolution } from "@/navigation/agent-route-resolution";
@@ -54,7 +55,9 @@ export function AgentRouteResolutionView({
       <View style={styles.emptyState} testID="agent-route-lookup-error">
         <View style={styles.textStack}>
           <Text style={styles.title}>{t("agentPanel.states.failedToLoad")}</Text>
-          <Text style={styles.error}>{resolution.error}</Text>
+        </View>
+        <View style={styles.errorCard}>
+          <Alert variant="error" size="sm" description={resolution.error} />
         </View>
         <View style={styles.actions}>
           <Button variant="default" leftIcon={RotateCw} onPress={onRetry}>
@@ -91,8 +94,12 @@ export function AgentRouteResolutionView({
                 status: formatConnectionStatus(resolution.connectionStatus),
               })}
         </Text>
-        {lastHostError ? <Text style={styles.error}>{lastHostError}</Text> : null}
       </View>
+      {lastHostError ? (
+        <View style={styles.errorCard}>
+          <Alert variant="error" size="sm" description={lastHostError} />
+        </View>
+      ) : null}
       {!isConnecting ? (
         <View style={styles.actions}>
           <Button variant="default" leftIcon={RotateCw} onPress={onRetry}>
@@ -131,11 +138,9 @@ const styles = StyleSheet.create((theme) => ({
     fontSize: theme.fontSize.base,
     textAlign: "center",
   },
-  error: {
-    color: theme.colors.destructive,
-    fontSize: theme.fontSize.base,
-    lineHeight: Math.round(theme.fontSize.base * 1.4),
-    textAlign: "center",
+  errorCard: {
+    width: "100%",
+    maxWidth: 520,
   },
   actions: {
     flexDirection: "row",
