@@ -1662,6 +1662,35 @@ import { Text } from "react-native";
 For horizontal tabs, place `<ScrollView horizontal style={{ flexGrow: 0 }}>…</ScrollView>` inside the
 default `Modal.Content`. Keep the content's vertical scrolling on the host.
 
+<!-- FORK(plugin-draggable-list) -->
+
+#### Let the user reorder rows
+
+In the Matchy fork, `DraggableList` and `DraggableListHandle` from `@getpaseo/plugin/client/ui` are
+the list Paseo's own Usage cards reorder with. The list does not scroll; place it inside this kit's
+`ScrollView` so the page stops scrolling while a row drags. Each row drags by the
+`DraggableListHandle` it renders: pointer or keyboard on web, a short hold on touch.
+`onDragEnd(items, movedKey)` reports the new order. Save it, for example in a `device` setting, and
+pass `data` in that order. If your bundle also runs in the official app, check that
+`typeof DraggableList === "function"` and render the rows in a plain `View` when it is not.
+
+```tsx
+import { DraggableList, DraggableListHandle, Icon } from "@getpaseo/plugin/client/ui";
+
+<DraggableList
+  data={cards}
+  keyExtractor={(card) => card.key}
+  onDragEnd={(next) => saveOrder(next.map((card) => card.key))}
+  renderItem={({ item }) => (
+    <Card card={item}>
+      <DraggableListHandle accessibilityLabel={`Reorder ${item.title}`}>
+        <Icon name="GripVertical" size={14} />
+      </DraggableListHandle>
+    </Card>
+  )}
+/>;
+```
+
 ### Copy and paste
 
 `copyText(text): Promise<void>` writes to the clipboard on the device running the app. Call it from a
