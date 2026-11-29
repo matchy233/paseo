@@ -205,6 +205,9 @@ function composedCodePair(tr: Transaction): CodePair | undefined {
  * Tiptap's code mark excludes every other mark, which rejects the `bold+code`
  * spans markdown like `**\`x\`**` parses into and drops the whole insert.
  */
+// Exempts code from the app-wide interface font rule (see apply-root-font.web.ts).
+const MONOSPACE_SURFACE = { "data-pmono": "" };
+
 export const ComposerCodeExtension = Code.extend({
   excludes: "code",
   // The forward arrow leaves code through the caret stops at styled edges, so
@@ -213,7 +216,7 @@ export const ComposerCodeExtension = Code.extend({
   // Code reads left to right inside an Arabic or Hebrew line, and the isolate
   // keeps its punctuation from trading places with the text around it.
   addOptions() {
-    return { ...this.parent!(), HTMLAttributes: { dir: "ltr" } };
+    return { ...this.parent!(), HTMLAttributes: { dir: "ltr", ...MONOSPACE_SURFACE } };
   },
   addProseMirrorPlugins() {
     return [...(this.parent?.() ?? []), codePairCaretPlugin(this.type)];
@@ -402,6 +405,9 @@ export const ComposerTaskItemExtension = TaskItem.extend({
 }).configure({ nested: true });
 
 export const ComposerCodeBlockExtension = CodeBlock.extend({
+  addOptions() {
+    return { ...this.parent!(), HTMLAttributes: MONOSPACE_SURFACE };
+  },
   addAttributes() {
     return {
       ...this.parent?.(),
