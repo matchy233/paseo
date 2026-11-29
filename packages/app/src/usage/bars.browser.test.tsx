@@ -12,6 +12,11 @@ const exhaustedWindow: UsageWindow = { ...window, usedPct: 100 };
 const balance: UsageBalance = { id: "credits", label: "Credits", unit: "usd", remaining: 12 };
 const ignorePin = () => {};
 
+function windowFillColors(container: HTMLElement): string[] {
+  const fills = container.querySelectorAll('[data-testid="usage-window-fill"]');
+  return [...new Set(Array.from(fills, (fill) => getComputedStyle(fill).backgroundColor))];
+}
+
 let root: Root;
 let container: HTMLDivElement;
 beforeEach(async () => {
@@ -87,7 +92,7 @@ it("colors healthy quota bars green and keeps the warning and danger colors", ()
   ]);
 });
 
-it("keeps an exhausted quota red when a failed refresh removes its forecast", () => {
+it("keeps an exhausted quota red when a failed refresh removes its forecast", async () => {
   act(() =>
     root.render(
       <UsageWindowBar
@@ -104,8 +109,7 @@ it("keeps an exhausted quota red when a failed refresh removes its forecast", ()
     ),
   );
   expect(container.textContent).toBe("Session100% used");
-  const fill = container.firstElementChild!.children[1].firstElementChild!;
-  expect(getComputedStyle(fill).backgroundColor).toBe("rgb(185, 28, 28)");
+  await expect.poll(() => windowFillColors(container)).toEqual(["rgb(185, 28, 28)"]);
 });
 
 const narrowReadingMs = Date.now();
@@ -130,28 +134,31 @@ const tightWindow: UsageWindow = { ...onTrackWindow, usedPct: 77 };
 it.each([
   ["green", onTrackWindow, "rgb(21, 128, 61)"],
   ["amber", tightWindow, "rgb(217, 119, 6)"],
-] as const)("shows only the reset details for an on-track %s bar", (_, usageWindow, color) => {
-  act(() =>
-    root.render(
-      <UsageWindowBar
-        window={usageWindow}
-        forecastAt={narrowForecastAt}
-        displayAs="used"
-        pinnable={false}
-        pinned={false}
-        onTogglePin={ignorePin}
-        pinLabel=""
-        pinTestID=""
-      />,
-    ),
-  );
+] as const)(
+  "shows only the reset details for an on-track %s bar",
+  async (_, usageWindow, color) => {
+    act(() =>
+      root.render(
+        <UsageWindowBar
+          window={usageWindow}
+          forecastAt={narrowForecastAt}
+          displayAs="used"
+          pinnable={false}
+          pinned={false}
+          onTogglePin={ignorePin}
+          pinLabel=""
+          pinTestID=""
+        />,
+      ),
+    );
 
-  const row = container.firstElementChild!;
-  const [label, track, datapoints] = row.children;
-  expect(label.textContent).toBe(`Session${usageWindow.usedPct}% used`);
-  expect(datapoints.textContent).toMatch(/^resets in [^·]+\s· [^·]+$/);
-  expect(getComputedStyle(track.firstElementChild!).backgroundColor).toBe(color);
-});
+    const row = container.firstElementChild!;
+    const [label, , datapoints] = row.children;
+    expect(label.textContent).toBe(`Session${usageWindow.usedPct}% used`);
+    expect(datapoints.textContent).toMatch(/^resets in [^·]+\s· [^·]+$/);
+    await expect.poll(() => windowFillColors(container)).toEqual([color]);
+  },
+);
 
 it("shows the forecast as one more datapoint after the reset countdown, in the same line", async () => {
   act(() =>
