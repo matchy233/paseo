@@ -367,6 +367,36 @@ describe("agent detach RPC", () => {
     }
     expect(parsed.features?.importSessionSearch).toBe(true);
   });
+
+  test("keeps the daemon update source", () => {
+    const parsed = parseServerInfoStatusPayload({
+      status: "server_info",
+      serverId: "srv-test",
+      daemonUpdateSource: "@getpaseo/cli@latest",
+    });
+
+    expect(parsed?.daemonUpdateSource).toBe("@getpaseo/cli@latest");
+  });
+
+  test("parses server info without a daemon update source", () => {
+    const parsed = parseServerInfoStatusPayload({
+      status: "server_info",
+      serverId: "srv-test",
+    });
+
+    expect(parsed).not.toBeNull();
+    expect(parsed?.daemonUpdateSource).toBeUndefined();
+  });
+
+  test("rejects a daemon update source that is not a string", () => {
+    const parsed = parseServerInfoStatusPayload({
+      status: "server_info",
+      serverId: "srv-test",
+      daemonUpdateSource: 123,
+    });
+
+    expect(parsed).toBeNull();
+  });
 });
 
 describe("agent setting action responses", () => {
