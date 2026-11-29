@@ -5373,12 +5373,17 @@ export class DaemonClientCore {
   }
 
   registerDesktopAppUpdater(options?: {
+    releaseChannel?: string;
     signal?: AbortSignal;
   }): OwnedSubscription<CorrelatedResponsePayload<"desktop.app_updater.register.response">> {
+    const releaseChannel = options?.releaseChannel;
     return this.observe(
       "desktop.app_updater.register.response",
-      { type: "desktop.app_updater.register.request" },
-      options,
+      {
+        type: "desktop.app_updater.register.request",
+        ...(releaseChannel ? { releaseChannel } : {}),
+      },
+      { signal: options?.signal },
     );
   }
 
