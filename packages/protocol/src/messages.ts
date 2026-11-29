@@ -2267,18 +2267,38 @@ export const DesktopAppUpdaterExecuteResponseSchema = z.object({
   type: z.literal("desktop.app_updater.execute.response"),
   payload: z.object({
     requestId: z.string(),
+    // "accepted" is the only status the run continues after: the app installs and progress follows.
     status: z.string(), // "accepted" | "up_to_date" | "failed"
     targetVersion: z.string().nullable(),
     error: z.string().nullable(),
   }),
 });
 
+// Reports from an update that already answered "accepted", so they arrive after that response:
+// the app answers as soon as it starts, because installing stops the daemon that carries the
+// answer. A report with an error is the last one, and the only way a failure after "accepted"
+// reaches the host that asked for the update.
+export const DesktopAppUpdateProgressPayloadSchema = z.object({
+  requestId: z.string(),
+  phase: z.string(), // "checking" | "downloading" | "installing"
+  percent: z.number().nullable(),
+  error: z.string().nullable(),
+});
+export const DesktopAppUpdaterExecuteProgressSchema = z.object({
+  type: z.literal("desktop.app_updater.execute.progress"),
+  payload: DesktopAppUpdateProgressPayloadSchema,
+});
+
+export type DesktopAppUpdatePhase = "checking" | "downloading" | "installing";
 export type DaemonDesktopAppUpdateRequest = z.infer<typeof DaemonDesktopAppUpdateRequestSchema>;
 export type DesktopAppUpdaterRegisterRequest = z.infer<
   typeof DesktopAppUpdaterRegisterRequestSchema
 >;
 export type DesktopAppUpdaterExecuteResponse = z.infer<
   typeof DesktopAppUpdaterExecuteResponseSchema
+>;
+export type DesktopAppUpdaterExecuteProgress = z.infer<
+  typeof DesktopAppUpdaterExecuteProgressSchema
 >;
 
 export const AgentTimelineCursorSchema = z.object({
@@ -4019,6 +4039,7 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   DaemonDesktopAppUpdateRequestSchema,
   DesktopAppUpdaterRegisterRequestSchema,
   DesktopAppUpdaterExecuteResponseSchema,
+  DesktopAppUpdaterExecuteProgressSchema,
   FetchAgentTimelineRequestMessageSchema,
   AgentTimelineSearchRequestMessageSchema,
   AgentTimelineListPromptsRequestMessageSchema,
@@ -7999,12 +8020,19 @@ export const DesktopAppUpdaterExecuteRequestSchema = z.object({
   subscriptionId: z.string().optional(), // set by the owned subscription that delivers it
   requestId: z.string(),
 });
+// The updating host's reports, forwarded to the host that asked. These keep arriving after
+// daemon.desktop_app.update.response, which answers "accepted" before the install starts.
+export const DaemonDesktopAppUpdateProgressSchema = z.object({
+  type: z.literal("daemon.desktop_app.update.progress"),
+  payload: DesktopAppUpdateProgressPayloadSchema,
+});
 
 export type DaemonDesktopAppUpdateResponse = z.infer<typeof DaemonDesktopAppUpdateResponseSchema>;
 export type DesktopAppUpdaterRegisterResponse = z.infer<
   typeof DesktopAppUpdaterRegisterResponseSchema
 >;
 export type DesktopAppUpdaterExecuteRequest = z.infer<typeof DesktopAppUpdaterExecuteRequestSchema>;
+export type DaemonDesktopAppUpdateProgress = z.infer<typeof DaemonDesktopAppUpdateProgressSchema>;
 
 export const DaemonUpdateProgressMessageSchema = z.object({
   type: z.literal("daemon.update.progress"),
@@ -8636,6 +8664,7 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   DaemonDesktopAppUpdateResponseSchema,
   DesktopAppUpdaterRegisterResponseSchema,
   DesktopAppUpdaterExecuteRequestSchema,
+  DaemonDesktopAppUpdateProgressSchema,
 ]);
 
 export type SessionOutboundMessage = z.infer<typeof SessionOutboundMessageSchema>;
