@@ -8,6 +8,7 @@ import {
   type AgentProviderNotice,
   type AgentTaskItem,
   type JsonValue,
+  type ModelSwitchTimelineItem,
   type ProviderOptions,
   type ProviderSwitchContextSummary,
   type ProviderSwitchTimelineItem,
@@ -33,6 +34,7 @@ export type {
   AgentOptionToggleControl,
   AgentProviderNotice,
   AgentTaskItem,
+  ModelSwitchTimelineItem,
   ProviderSwitchContextSummary,
   ProviderSwitchTimelineItem,
 };
@@ -445,7 +447,9 @@ export type AgentTimelineItem =
     }
   | CompactionTimelineItem
   | PluginTimelineItem
-  | ProviderSwitchTimelineItem;
+  | ProviderSwitchTimelineItem
+  // FORK(model-switch-divider)
+  | ModelSwitchTimelineItem;
 
 export type AgentStreamEvent =
   | { type: "thread_started"; sessionId: string; provider: AgentProvider }
