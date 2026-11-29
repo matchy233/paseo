@@ -349,6 +349,43 @@ describe("Provider switching WebSocket RPC, receipts, and capability gating", ()
     expect(switchErr.agent?.id).toBe(agent.id);
   });
 
+  it("switches without a prompt over RPC and hands the context to the next sent message", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "paseo-e2e-promptless-switch-"));
+    onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));
+    const claude = new E2EFakeClient("claude");
+    const codex = new E2EFakeClient("codex");
+    daemon = await createTestPaseoDaemon({ agentClients: { claude, codex } });
+    const { client } = await connectClient(`ws://127.0.0.1:${daemon.port}/ws`);
+
+    const agent = await client.createAgent({ provider: "claude", cwd });
+    await client.sendMessage(agent.id, "Map the auth flow", undefined, { messageId: "msg-c1" });
+    await client.waitForFinish(agent.id, 5_000);
+
+    const switched = await client.switchAgentProvider(agent.id, {
+      provider: "codex",
+      model: "gpt-5.4",
+    });
+
+    expect(switched.agent?.provider).toBe("codex");
+    expect(switched.agent?.status).toBe("idle");
+    expect(codex.sessions).toHaveLength(1);
+    expect(codex.sessions[0]!.receivedPrompts).toEqual([]);
+
+    await client.sendMessage(agent.id, "Fix the token refresh", undefined, {
+      messageId: "msg-x1",
+    });
+    await client.waitForFinish(agent.id, 5_000);
+    const delivered = renderProviderPromptText(codex.sessions[0]!.receivedPrompts[0]!);
+    expect(delivered).toContain("<chat-history-summary>");
+    expect(delivered).toContain("Map the auth flow");
+    expect(delivered).toContain("Fix the token refresh");
+    const page = await client.fetchAgentTimeline(agent.id, { direction: "tail", limit: 50 });
+    const sent = page.entries.find(
+      (e) => e.item.type === "user_message" && e.item.text.includes("Fix the token refresh"),
+    );
+    expect(sent?.item).toMatchObject({ type: "user_message", text: "Fix the token refresh" });
+  });
+
   it("delivers the original switch request after a restart between switch commit and dispatch, and keeps archived switched chats archived when resuming a prior native handle", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "paseo-provider-switch-recovery-e2e-"));
     onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));

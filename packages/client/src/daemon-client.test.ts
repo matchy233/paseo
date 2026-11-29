@@ -11147,3 +11147,75 @@ describe("findWorkspace", () => {
     await expect(finding).resolves.toMatchObject({ id: targetId });
   });
 });
+
+// FORK(mcp-cli-provider-switch)
+describe("switchAgentProvider without a prompt", () => {
+  async function connectWith(features: Record<string, boolean>) {
+    const mock = createMockTransport();
+    const client = new DaemonClient({
+      url: "ws://test",
+      clientId: "clsk_unit_test",
+      logger: createMockLogger(),
+      reconnect: { enabled: false },
+      transportFactory: () => mock.transport,
+    });
+    clients.push(client);
+    const connectPromise = client.connect();
+    mock.triggerOpen({ features });
+    await connectPromise;
+    return { client, mock };
+  }
+
+  test("sends a switch request with no text and resolves on acceptance", async () => {
+    const { client, mock } = await connectWith({
+      providerSwitching: true,
+      promptlessProviderSwitch: true,
+    });
+
+    const response = client.switchAgentProvider("agent-1", {
+      provider: "codex",
+      model: "gpt-5.4",
+      thinkingOptionId: "high",
+    });
+    const frame = parseSentFrame(mock.sent[0]) as Record<string, unknown>;
+    expect(frame).toMatchObject({
+      type: "agent.provider.switch.request",
+      agentId: "agent-1",
+      provider: "codex",
+      model: "gpt-5.4",
+      thinkingOptionId: "high",
+    });
+    expect(frame).not.toHaveProperty("text");
+    expect(typeof frame.messageId).toBe("string");
+
+    mock.triggerMessage(
+      wrapSessionMessage({
+        type: "agent.provider.switch.response",
+        payload: { requestId: frame.requestId, agentId: "agent-1", accepted: true, error: null },
+      }),
+    );
+    await expect(response).resolves.toEqual({});
+  });
+
+  test("asks for a host update when the host cannot switch without a prompt", async () => {
+    const { client, mock } = await connectWith({ providerSwitching: true });
+
+    await expect(client.switchAgentProvider("agent-1", { provider: "codex" })).rejects.toThrow(
+      "Update the Paseo host to switch providers without sending a prompt.",
+    );
+    expect(mock.sent).toEqual([]);
+  });
+
+  test("still sends a prompt-carrying switch to a host without the promptless flag", async () => {
+    const { client, mock } = await connectWith({ providerSwitching: true });
+
+    void client
+      .switchAgentProvider("agent-1", { provider: "codex", text: "Continue", messageId: "m-1" })
+      .catch(() => {});
+    expect(parseSentFrame(mock.sent[0])).toMatchObject({
+      type: "agent.provider.switch.request",
+      text: "Continue",
+      messageId: "m-1",
+    });
+  });
+});

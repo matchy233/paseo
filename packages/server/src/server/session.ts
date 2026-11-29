@@ -366,6 +366,17 @@ function errorToFriendlyMessage(error: unknown): string {
   return "Unknown error";
 }
 
+// FORK(mcp-cli-provider-switch)
+function isPromptlessProviderSwitch(
+  msg: Extract<SessionInboundMessage, { type: "agent.provider.switch.request" }>,
+): boolean {
+  return (
+    msg.text === undefined &&
+    (msg.images?.length ?? 0) === 0 &&
+    (msg.attachments?.length ?? 0) === 0
+  );
+}
+
 function isAppVersionAtLeast(appVersion: string | null, minVersion: string): boolean {
   if (!appVersion) return false;
   // Strip prerelease suffix: "0.1.45-beta.4" -> "0.1.45"
@@ -9660,6 +9671,27 @@ export class Session {
     return requested ?? "queue";
   }
 
+  private async emitProviderSwitchAccepted(
+    requestId: string,
+    agentId: string,
+    source?: object,
+  ): Promise<void> {
+    const agentPayload = await this.getAgentPayloadById(agentId);
+    this.emitForSource(
+      {
+        type: "agent.provider.switch.response",
+        payload: {
+          requestId,
+          agentId,
+          accepted: true,
+          ...(agentPayload ? { agent: agentPayload } : {}),
+          error: null,
+        },
+      },
+      source,
+    );
+  }
+
   private async handleAgentProviderSwitchRequest(
     msg: Extract<SessionInboundMessage, { type: "agent.provider.switch.request" }>,
     source?: object,
@@ -9683,9 +9715,23 @@ export class Session {
 
     const agentId = resolved.agentId;
     try {
+      const target = {
+        toProvider: msg.provider,
+        model: msg.model,
+        modeId: msg.modeId,
+        thinkingOptionId: msg.thinkingOptionId,
+        providerOptions: msg.providerOptions,
+        messageId: msg.messageId,
+      };
+      // FORK(mcp-cli-provider-switch)
+      if (isPromptlessProviderSwitch(msg)) {
+        await this.agentManager.switchAgentProvider(agentId, target);
+        await this.emitProviderSwitchAccepted(msg.requestId, agentId, source);
+        return;
+      }
       const { prompt, uploadedImages } = await resolveAgentPrompt({
         paseoHome: this.paseoHome,
-        text: msg.text,
+        text: msg.text ?? "",
         images: msg.images,
         attachments: msg.attachments,
       });
@@ -9694,20 +9740,15 @@ export class Session {
           dispatch: Awaited<ReturnType<typeof startAgentRun>> | null;
         } = { dispatch: null };
         const switched = await this.agentManager.switchAgentProvider(agentId, {
-          toProvider: msg.provider,
-          model: msg.model,
-          modeId: msg.modeId,
-          thinkingOptionId: msg.thinkingOptionId,
-          providerOptions: msg.providerOptions,
+          ...target,
           prompt,
-          messageId: msg.messageId,
           admitFirstTurn: async (result, switchReservationToken) => {
             try {
               await beforeDispatch();
               admitted.dispatch = await startAgentRun(
                 this.agentManager,
                 agentId,
-                result.handoffPrompt,
+                result.handoffPrompt ?? prompt,
                 this.sessionLogger,
                 {
                   idleOnly: true,
@@ -9760,20 +9801,7 @@ export class Session {
         send,
       });
 
-      const agentPayload = await this.getAgentPayloadById(agentId);
-      this.emitForSource(
-        {
-          type: "agent.provider.switch.response",
-          payload: {
-            requestId: msg.requestId,
-            agentId,
-            accepted: true,
-            ...(agentPayload ? { agent: agentPayload } : {}),
-            error: null,
-          },
-        },
-        source,
-      );
+      await this.emitProviderSwitchAccepted(msg.requestId, agentId, source);
     } catch (error) {
       if (this.delivery.requestSignal.aborted) return;
       if (error instanceof AgentProviderSwitchStartError) {
