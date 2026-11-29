@@ -27,15 +27,15 @@ async function openWorkspace(page: Page, workspaceId: string): Promise<void> {
   await expect(page).toHaveURL(/\/workspace\//, { timeout: 30_000 });
 }
 
-// Collapsing the project section unmounts every workspace row under it, which is exactly the state
-// that used to make the sidebar-owned rename dialog unreachable.
+// The rename dialog used to belong to the sidebar row. Collapsing the project section keeps only
+// the open workspace's row, so the command still has to work without any other row mounted.
 async function collapseProjectSection(page: Page, project: SeededWorkspace): Promise<void> {
   const header = page
     .locator('[data-testid^="sidebar-project-row-"]')
     .filter({ hasText: project.projectDisplayName });
   await expect(header).toHaveCount(1, { timeout: 30_000 });
   await header.click();
-  await expect(workspaceRow(page, project.workspaceId)).toHaveCount(0, { timeout: 10_000 });
+  await expect(workspaceRow(page, project.workspaceId)).toBeVisible();
 }
 
 // The shared helper clicks the sidebar's search button, which is inside the Workspaces section
@@ -107,7 +107,7 @@ async function rejectNextLabelAssignment(page: Page): Promise<void> {
 }
 
 test.describe("Command center workspace management", () => {
-  test("renames the active workspace while its sidebar row is unmounted", async ({ page }) => {
+  test("renames the active workspace while its project section is collapsed", async ({ page }) => {
     const workspace = await seedWorkspace({ repoPrefix: "cc-rename-" });
 
     try {
@@ -128,11 +128,6 @@ test.describe("Command center workspace management", () => {
       await page.getByTestId("workspace-rename-modal-global-submit").click();
       await expect(input).toHaveCount(0, { timeout: 15_000 });
 
-      // Re-expand the section to read the row back.
-      const header = page
-        .locator('[data-testid^="sidebar-project-row-"]')
-        .filter({ hasText: workspace.projectDisplayName });
-      await header.click();
       await expect(workspaceRow(page, workspace.workspaceId)).toContainText(customTitle, {
         timeout: 15_000,
       });

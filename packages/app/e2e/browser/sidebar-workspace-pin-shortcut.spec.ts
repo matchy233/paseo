@@ -41,7 +41,8 @@ async function collapseProjectSection(page: Page, project: SeededWorkspace): Pro
   await expect(header).toHaveCount(1, { timeout: 30_000 });
 
   await header.click();
-  await expect(workspaceRow(page, project.workspaceId)).toHaveCount(0, { timeout: 10_000 });
+  // Collapsing a project keeps the open workspace's row under its header.
+  await expect(workspaceRow(page, project.workspaceId)).toBeVisible();
 }
 
 async function switchToStatusGrouping(page: Page): Promise<void> {
