@@ -436,31 +436,25 @@ test.describe("usage modal", () => {
 
   test("shows the host once it connects after a cold load on a phone", async ({ page }) => {
     test.setTimeout(120_000);
-    const serverId = getServerId();
-    const usage = await installUsageReportsFixture(page, {
-      lists: [
-        [
-          {
-            id: "alpha:a",
-            account: {},
-            fetchedAt: twoHoursAgo(),
-            sourceId: "alpha",
-            sourceLabel: "Alpha plan",
-            report: { status: "available", windows: [] },
-          },
-        ],
-      ],
+    const fixture = await installLoginUsage(loginWindows);
+    const connection = await installDaemonWebSocketGate(page, {
+      mapServerMessage: filterUsagePluginCatalog,
     });
+    try {
+      await connection.drop();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await gotoAppShell(page);
+      await openCompactSidebar(page);
+      await openUsageFromItem(page);
+      await expect(usageModal(page).getByText("No connected hosts")).toBeVisible();
 
-    await page.setViewportSize({ width: 390, height: 844 });
-    await gotoAppShell(page);
-    await openCompactSidebar(page);
-    await openUsageFromItem(page);
-    await usage.waitForListRequests(1);
-
-    const group = page.getByTestId(`usage-host-${serverId}`);
-    await expect(group.getByText("Alpha plan", { exact: true })).toBeVisible({ timeout: 10_000 });
-    await expect(group.getByTestId("usage-freshness")).toHaveText("Updated 2h ago");
+      connection.restore();
+      const group = usageModal(page).getByTestId(`usage-host-${getServerId()}`);
+      await expect(group.getByTestId("usage-report-login-journey:account")).toBeVisible();
+      await expect(group.getByTestId("usage-freshness")).toHaveText("Updated just now");
+    } finally {
+      await fixture.cleanup();
+    }
   });
 
   test("tells the user to update a host without usage support", async ({ page }) => {
