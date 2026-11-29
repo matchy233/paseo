@@ -27,6 +27,8 @@ import type {
 import { UnknownTimelineError } from "./backend.js";
 import { MemoryTimelineBackend } from "./memory-backend.js";
 import { planProviderHistory } from "./provider-history.js";
+// FORK(same-harness-native-resume)
+import { providerLineageStartSeq } from "./provider-lineage.js";
 
 export type {
   TimelineChild,
@@ -270,11 +272,13 @@ export class AgentTimeline {
       const head = await this.requireHead(scope);
       if (head.rewind) return { kind: "rewind_open" };
       if (head.providerSwitch) return { kind: "provider_switch_open" };
+      const rows = await this.backendFor(scope).readRows(scope);
       const plan = planProviderHistory({
-        rows: await this.backendFor(scope).readRows(scope),
+        rows,
         prompts: await this.prompts(scope),
         provider: entries.map(providerHistoryEntry),
-        activeSegmentStartSeq: head.activeSegmentStartSeq,
+        // FORK(same-harness-native-resume)
+        activeSegmentStartSeq: providerLineageStartSeq(rows, head.activeSegmentStartSeq),
       });
       if (plan.kind !== "append") return plan;
       const commits = await this.commit(scope, plan.entries);
@@ -625,10 +629,8 @@ export class AgentTimeline {
       const head = await this.requireHead(scope);
       const intent = head.rewind;
       if (intent?.id !== intentId) return { kind: "absent" };
-      const segmentPrompts = activeSegmentPrompts(
-        await this.prompts(scope),
-        head.activeSegmentStartSeq,
-      );
+      // FORK(same-harness-native-resume)
+      const segmentPrompts = await this.lineagePrompts(scope, head.activeSegmentStartSeq);
       return judgeRewindEvidence(intent, segmentPrompts, providerPromptIds);
     });
   }
@@ -647,10 +649,8 @@ export class AgentTimeline {
       const intent = head.rewind;
       if (intent?.id !== intentId) return { kind: "absent" };
       if (!intent.cut) throw new Error("Cannot complete a rewind before its provider outcome");
-      const segmentPrompts = activeSegmentPrompts(
-        await this.prompts(scope),
-        head.activeSegmentStartSeq,
-      );
+      // FORK(same-harness-native-resume)
+      const segmentPrompts = await this.lineagePrompts(scope, head.activeSegmentStartSeq);
       const retireFromSeq = resolveRetireFromSeq(intent, segmentPrompts);
       if (retireFromSeq === null || retireFromSeq <= head.activeSegmentStartSeq) {
         throw new TimelineRewindBoundaryError(intent);
@@ -719,6 +719,18 @@ export class AgentTimeline {
 
   private backendFor(scope: TimelineScope): AgentTimelineBackend {
     return this.memoryAgents.has(scope.agentId) ? this.memory : this.backend;
+  }
+
+  // FORK(same-harness-native-resume)
+  /** The prompts the active provider session holds, which reach back past natively resumed switches. */
+  private async lineagePrompts(
+    scope: TimelineScope,
+    activeSegmentStartSeq: number,
+  ): Promise<TimelinePrompt[]> {
+    const prompts = await this.prompts(scope);
+    if (activeSegmentStartSeq <= 0) return prompts;
+    const rows = await this.backendFor(scope).readRows(scope);
+    return activeSegmentPrompts(prompts, providerLineageStartSeq(rows, activeSegmentStartSeq));
   }
 
   private async prompts(scope: TimelineScope): Promise<TimelinePrompt[]> {
