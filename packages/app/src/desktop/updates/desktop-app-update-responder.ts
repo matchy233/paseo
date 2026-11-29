@@ -1,11 +1,13 @@
-import type { SessionOutboundMessage } from "@getpaseo/protocol/messages";
+import type { DesktopAppUpdatePhase, SessionOutboundMessage } from "@getpaseo/protocol/messages";
 import { getDesktopDaemonStatus } from "@/desktop/daemon/desktop-daemon";
 import { loadDesktopSettings } from "@/desktop/settings/desktop-settings";
 import {
   checkDesktopAppUpdate,
   installDesktopAppUpdate,
   shouldShowDesktopUpdateSection,
+  subscribeDesktopAppUpdateDownloadProgress,
   type DesktopAppUpdateCheckResult,
+  type DesktopAppUpdateDownloadProgress,
   type DesktopAppUpdateInstallResult,
   type DesktopReleaseChannel,
 } from "@/desktop/updates/desktop-updates";
@@ -13,6 +15,12 @@ import {
 export interface DesktopAppUpdateAnswer {
   status: "accepted" | "up_to_date" | "failed";
   targetVersion: string | null;
+  error: string | null;
+}
+
+export interface DesktopAppUpdateReport {
+  phase: DesktopAppUpdatePhase;
+  percent: number | null;
   error: string | null;
 }
 
@@ -35,6 +43,10 @@ export interface DesktopAppUpdateResponderClient {
     type: "desktop.app_updater.execute.response";
     payload: DesktopAppUpdateAnswer & { requestId: string };
   }): Promise<void>;
+  sendDesktopAppUpdaterExecuteProgress(progress: {
+    type: "desktop.app_updater.execute.progress";
+    payload: DesktopAppUpdateReport & { requestId: string };
+  }): Promise<void>;
 }
 
 export interface DesktopAppUpdateResponderDeps {
@@ -47,6 +59,9 @@ export interface DesktopAppUpdateResponderDeps {
     intent: "manual";
   }): Promise<DesktopAppUpdateCheckResult>;
   install(input: { releaseChannel: DesktopReleaseChannel }): Promise<DesktopAppUpdateInstallResult>;
+  subscribeDownloadProgress(
+    handler: (progress: DesktopAppUpdateDownloadProgress | null) => void,
+  ): Promise<() => void>;
 }
 
 const defaultDeps: DesktopAppUpdateResponderDeps = {
@@ -56,26 +71,85 @@ const defaultDeps: DesktopAppUpdateResponderDeps = {
   readReleaseChannel: async () => (await loadDesktopSettings()).releaseChannel,
   check: checkDesktopAppUpdate,
   install: installDesktopAppUpdate,
+  subscribeDownloadProgress: subscribeDesktopAppUpdateDownloadProgress,
 };
+
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+// The asking host hears nothing more once the app quits to install, so every outcome it still
+// needs — a download that stalls, an install that refuses — has to be reported before then.
+async function installAndReport({
+  deps,
+  report,
+  releaseChannel,
+}: {
+  deps: Pick<DesktopAppUpdateResponderDeps, "install" | "subscribeDownloadProgress">;
+  report(progress: DesktopAppUpdateReport): Promise<void>;
+  releaseChannel: DesktopReleaseChannel;
+}): Promise<void> {
+  let phase: DesktopAppUpdatePhase = "downloading";
+  let percent: number | null = null;
+  const send = (next: DesktopAppUpdateReport) =>
+    void report(next).catch((error: unknown) =>
+      console.warn("Could not report desktop app update progress", error),
+    );
+
+  send({ phase, percent, error: null });
+  let stopFollowing = () => {};
+  try {
+    stopFollowing = await deps.subscribeDownloadProgress((progress) => {
+      if (progress === null) {
+        if (phase === "installing") return;
+        phase = "installing";
+        percent = null;
+        send({ phase, percent, error: null });
+        return;
+      }
+      const next = Math.round(progress.percent);
+      if (phase !== "downloading" || next === percent) return;
+      percent = next;
+      send({ phase, percent, error: null });
+    });
+  } catch (error) {
+    console.warn("Could not follow the desktop app update download", error);
+  }
+
+  try {
+    const installation = await deps.install({ releaseChannel });
+    if (installation.installed) return;
+    const error = installation.errorMessage ?? installation.message;
+    console.warn("Could not install desktop app update", error);
+    send({ phase, percent, error });
+  } catch (error) {
+    console.warn("Could not install desktop app update", error);
+    send({ phase, percent, error: describeError(error) });
+  } finally {
+    stopFollowing();
+  }
+}
 
 export async function runDesktopAppUpdate({
   deps,
   reply,
+  report,
 }: {
-  deps: Pick<DesktopAppUpdateResponderDeps, "readReleaseChannel" | "check" | "install">;
+  deps: Pick<
+    DesktopAppUpdateResponderDeps,
+    "readReleaseChannel" | "check" | "install" | "subscribeDownloadProgress"
+  >;
   reply(answer: DesktopAppUpdateAnswer): Promise<void>;
+  report(progress: DesktopAppUpdateReport): Promise<void>;
 }): Promise<void> {
   let releaseChannel: DesktopReleaseChannel;
   let result: DesktopAppUpdateCheckResult;
+  await report({ phase: "checking", percent: null, error: null });
   try {
     releaseChannel = await deps.readReleaseChannel();
     result = await deps.check({ releaseChannel, intent: "manual" });
   } catch (error) {
-    await reply({
-      status: "failed",
-      targetVersion: null,
-      error: error instanceof Error ? error.message : String(error),
-    });
+    await reply({ status: "failed", targetVersion: null, error: describeError(error) });
     return;
   }
 
@@ -86,17 +160,7 @@ export async function runDesktopAppUpdate({
   }
 
   await reply({ status: "accepted", targetVersion: result.latestVersion, error: null });
-  try {
-    const installation = await deps.install({ releaseChannel });
-    if (!installation.installed) {
-      console.warn(
-        "Could not install desktop app update",
-        installation.errorMessage ?? installation.message,
-      );
-    }
-  } catch (error) {
-    console.warn("Could not install desktop app update", error);
-  }
+  await installAndReport({ deps, report, releaseChannel });
 }
 
 interface UpdateRun {
@@ -114,6 +178,11 @@ function createUpdateHandler(
       type: "desktop.app_updater.execute.response",
       payload: { requestId, ...answer },
     });
+  const sendProgress = (requestId: string, progress: DesktopAppUpdateReport) =>
+    client.sendDesktopAppUpdaterExecuteProgress({
+      type: "desktop.app_updater.execute.progress",
+      payload: { requestId, ...progress },
+    });
   const warn = (error: unknown) =>
     console.warn("Could not answer desktop app update request", error);
 
@@ -121,8 +190,9 @@ function createUpdateHandler(
     if (message.type !== "desktop.app_updater.execute.request") return;
     const { requestId } = message;
     if (inFlight) {
+      // A request that joined late missed the earlier reports, but it still follows the rest.
+      inFlight.requestIds.push(requestId);
       if (inFlight.answer) void send(requestId, inFlight.answer).catch(warn);
-      else inFlight.requestIds.push(requestId);
       return;
     }
 
@@ -133,6 +203,9 @@ function createUpdateHandler(
       reply: async (answer) => {
         run.answer = answer;
         await Promise.all(run.requestIds.map((id) => send(id, answer)));
+      },
+      report: async (progress) => {
+        await Promise.all(run.requestIds.map((id) => sendProgress(id, progress)));
       },
     })
       .catch(warn)
