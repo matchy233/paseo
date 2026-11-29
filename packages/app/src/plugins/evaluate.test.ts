@@ -935,6 +935,20 @@ describe("evaluatePluginClientBundle", () => {
     expect(plugin.surfaces.map((surface) => surface.id)).toEqual(["main"]);
   });
 
+  // FORK(plugin-draggable-list)
+  it("provides Paseo's reorderable list through @getpaseo/plugin/client/ui", () => {
+    const plugin = evaluatePluginClientBundle(
+      "reorder",
+      bundle(`
+        const { DraggableList, DraggableListHandle } = require("@getpaseo/plugin/client/ui");
+        if (typeof DraggableList !== "function") throw new Error("DraggableList");
+        if (typeof DraggableListHandle !== "function") throw new Error("DraggableListHandle");
+        plugin.addScreen({ id: "reorder", title: "Reorder", Component: DraggableList });
+      `),
+    );
+    expect(plugin.surfaces.map((surface) => surface.id)).toEqual(["reorder"]);
+  });
+
   it("keeps the host reveal hook on the deprecated client/react-native entry", () => {
     const plugin = evaluatePluginClientBundle(
       "legacy-reveal",
