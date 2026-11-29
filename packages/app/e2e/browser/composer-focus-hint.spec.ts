@@ -14,16 +14,17 @@ async function useLanguage(page: Page, language: string): Promise<void> {
 }
 
 /**
- * Lays the placeholder out the way the textarea does, in a mirror element with
+ * Lays the editor's placeholder out in a mirror element with
  * the same box and font, and reports whether any of its lines reach the hint.
  */
 async function placeholderOverlaps(input: Locator, hint: Locator): Promise<boolean> {
   const hintBox = await hint.boundingBox();
   if (!hintBox) throw new Error("Focus hint has no layout box");
   return input.evaluate((element, box) => {
-    const textarea = element as HTMLTextAreaElement;
-    const style = getComputedStyle(textarea);
-    const rect = textarea.getBoundingClientRect();
+    const paragraph = element.querySelector("p[data-placeholder]");
+    if (!paragraph) throw new Error("Composer placeholder is unavailable");
+    const style = getComputedStyle(paragraph, "::before");
+    const rect = paragraph.getBoundingClientRect();
     const mirror = document.createElement("div");
     for (const property of [
       "boxSizing",
@@ -56,7 +57,7 @@ async function placeholderOverlaps(input: Locator, hint: Locator): Promise<boole
       overflowWrap: "break-word",
       visibility: "hidden",
     });
-    const text = document.createTextNode(textarea.placeholder);
+    const text = document.createTextNode(paragraph.getAttribute("data-placeholder") ?? "");
     mirror.appendChild(text);
     document.body.appendChild(mirror);
     const range = document.createRange();
@@ -77,7 +78,7 @@ async function recordFirstVisibleHint(page: Page): Promise<void> {
   await page.addInitScript(() => {
     function sample() {
       const root = document.querySelector('[data-testid="message-input-root"]');
-      const input = root?.querySelector("textarea");
+      const input = root?.querySelector("[data-composer-input]");
       const hint = Array.from(root?.querySelectorAll("div") ?? []).find(
         (element) => !element.childElementCount && element.textContent?.endsWith("pour saisir"),
       );
@@ -86,8 +87,7 @@ async function recordFirstVisibleHint(page: Page): Promise<void> {
         return;
       }
 
-      const inputRight = input.getBoundingClientRect().right;
-      const textRight = inputRight - parseFloat(getComputedStyle(input).paddingRight);
+      const textRight = input.getBoundingClientRect().right;
       const hintLeft = hint.getBoundingClientRect().left;
       Reflect.set(window, "__firstVisibleHintHasSpace", textRight <= hintLeft + 1);
     }
@@ -127,7 +127,10 @@ for (const layout of FRENCH_LAYOUTS) {
         await openAgentRoute(page, agent);
         const input = page.getByRole("textbox", { name: "Écrire à l’agent…" }).first();
         await expect(input).toBeVisible();
-        await expect(input).toHaveAttribute("placeholder", layout.placeholder);
+        await expect(input.locator("p.is-editor-empty")).toHaveAttribute(
+          "data-placeholder",
+          layout.placeholder,
+        );
         await input.blur();
 
         const hint = page.getByText(/pour saisir$/).first();
