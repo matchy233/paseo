@@ -63,6 +63,7 @@ import {
   ChevronRight,
   CircleDot,
   Copy,
+  Cpu,
   FileSymlink,
   Info,
   MicVocal,
@@ -107,6 +108,7 @@ import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { capAssistantMessageForRender, getUtf8ByteLength } from "./assistant-message-render-limit";
 import { getTurnDurationLabel } from "./assistant-turn-footer-label";
 import { getCompactionMarkerLabel } from "./message-compaction-label";
+import { getModelSwitchLabel } from "./message-model-switch-label";
 import { PlanCard } from "./plan-card";
 import { ToolCallDetailsContent } from "./tool-call-details";
 import { useToolCallSheet } from "./tool-call-sheet";
@@ -1759,6 +1761,70 @@ export const ProviderSwitchMarker = memo(function ProviderSwitchMarker({
           ) : null}
         </View>
       ) : null}
+    </View>
+  );
+});
+
+// FORK(model-switch-divider)
+const StyledModelSwitchIcon = withUnistyles(Cpu, (theme) => ({
+  color: theme.colors.foregroundMuted,
+}));
+
+const modelSwitchStylesheet = StyleSheet.create((theme) => ({
+  label: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexShrink: 1,
+    minWidth: 0,
+    maxWidth: "85%",
+    gap: theme.spacing[1.5],
+  },
+}));
+
+export interface ModelSwitchMarkerProps {
+  serverId?: string | null;
+  provider: AgentProvider;
+  fromModel?: string | null;
+  toModel?: string | null;
+  fromThinkingOptionId?: string | null;
+  toThinkingOptionId?: string | null;
+}
+
+export const ModelSwitchMarker = memo(function ModelSwitchMarker({
+  serverId = null,
+  provider,
+  fromModel,
+  toModel,
+  fromThinkingOptionId,
+  toThinkingOptionId,
+}: ModelSwitchMarkerProps) {
+  const { entries: providerEntries } = useProvidersSnapshot(serverId);
+  const models = providerEntries?.find((entry) => entry.provider === provider)?.models;
+  const { title, accessibilityLabel } = getModelSwitchLabel({
+    fromModel,
+    toModel,
+    fromThinkingOptionId,
+    toThinkingOptionId,
+    models,
+  });
+
+  return (
+    <View
+      style={providerSwitchStylesheet.wrapper}
+      accessible
+      accessibilityLabel={accessibilityLabel}
+      testID="model-switch-marker"
+    >
+      <View style={providerSwitchStylesheet.row}>
+        <View style={providerSwitchStylesheet.line} />
+        <View style={modelSwitchStylesheet.label}>
+          <StyledModelSwitchIcon size={12} />
+          <Text style={providerSwitchStylesheet.triggerText} numberOfLines={1} ellipsizeMode="tail">
+            {title}
+          </Text>
+        </View>
+        <View style={providerSwitchStylesheet.line} />
+      </View>
     </View>
   );
 });
