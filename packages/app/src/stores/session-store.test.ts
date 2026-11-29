@@ -1044,3 +1044,30 @@ describe("updateSessionServerInfo", () => {
     expect(selectAgentOptimisticSteerContext(session, acpAgent.id, "interrupt")).toEqual({});
   });
 });
+
+describe("daemon server info", () => {
+  it("keeps the daemon update source the host reports and follows its changes", () => {
+    initializeTestSession();
+    const store = useSessionStore.getState();
+    const source = "https://github.com/matchy233/paseo/releases/latest/download/paseo-cli.tgz";
+    const serverInfo = {
+      status: "server_info",
+      serverId: "srv",
+      hostname: null,
+      version: null,
+    } as const;
+
+    store.updateSessionServerInfo(
+      "test-server",
+      toDaemonServerInfo({ ...serverInfo, daemonUpdateSource: source }),
+    );
+    expect(useSessionStore.getState().sessions["test-server"]?.serverInfo?.daemonUpdateSource).toBe(
+      source,
+    );
+
+    store.updateSessionServerInfo("test-server", toDaemonServerInfo(serverInfo));
+    expect(
+      useSessionStore.getState().sessions["test-server"]?.serverInfo?.daemonUpdateSource,
+    ).toBeUndefined();
+  });
+});
