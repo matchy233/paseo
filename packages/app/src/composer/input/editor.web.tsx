@@ -133,6 +133,43 @@ function handleDrop(
   return insertClipboardText(editor, text, !markdown);
 }
 
+/**
+ * The scroller's padding is part of the input, as a textarea's is: a press there places the caret
+ * at the nearest text instead of leaving the editor unfocused.
+ */
+function focusFromScrollerPadding(editor: Editor, scroller: HTMLElement, event: MouseEvent): void {
+  const { view } = editor;
+  if (event.button !== 0 || !view.editable || view.dom.contains(event.target as Node)) return;
+  // The stable gutter counts as padding until the draft overflows and a scrollbar fills it.
+  const scrollerBounds = scroller.getBoundingClientRect();
+  const onScrollbar =
+    (scroller.scrollHeight > scroller.clientHeight &&
+      event.clientX >= scrollerBounds.left + scroller.clientLeft + scroller.clientWidth) ||
+    (scroller.scrollWidth > scroller.clientWidth &&
+      event.clientY >= scrollerBounds.top + scroller.clientTop + scroller.clientHeight);
+  if (onScrollbar) return;
+  event.preventDefault();
+  const bounds = view.dom.getBoundingClientRect();
+  const target = view.posAtCoords({
+    left: Math.min(Math.max(event.clientX, bounds.left), bounds.right - 1),
+    top: Math.min(Math.max(event.clientY, bounds.top), bounds.bottom - 1),
+  });
+  if (target) {
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, target.pos)));
+  }
+  view.focus();
+}
+
+function useScrollerPaddingFocus(editor: Editor): void {
+  useEffect(() => {
+    const scroller = editor.view.dom.closest<HTMLElement>("[data-composer-scroller]");
+    if (!scroller) return;
+    const onMouseDown = (event: MouseEvent) => focusFromScrollerPadding(editor, scroller, event);
+    scroller.addEventListener("mousedown", onMouseDown);
+    return () => scroller.removeEventListener("mousedown", onMouseDown);
+  }, [editor]);
+}
+
 type AttributeProps = Pick<ComposerEditorProps, "accessibilityLabel" | "editable" | "dataSet">;
 
 function editorAttributes(props: AttributeProps): Record<string, string> {
@@ -218,6 +255,7 @@ export const ComposerEditor = forwardRef<EditingTextInputHandle, ComposerEditorP
     const bridge = bridgeRef.current;
     bridge.props = props;
     const editor = useComposerTiptap(bridge);
+    useScrollerPaddingFocus(editor);
 
     const { editable, accessibilityLabel, dataSet, placeholder } = props;
     useEffect(() => {
