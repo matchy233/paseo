@@ -5,6 +5,7 @@ import type {
   AgentTimelineItem,
   JsonValue,
   ProviderSwitchContextSummary,
+  ProviderSwitchHandoffMode,
   ToolCallDetail,
 } from "@getpaseo/protocol/agent-types";
 import { timelineItemIdentity } from "@getpaseo/protocol/timeline-identity";
@@ -108,6 +109,8 @@ export interface ProviderSwitchItem {
   fromSessionId?: string | null;
   toSessionId?: string | null;
   context: ProviderSwitchContextSummary;
+  // FORK(same-harness-native-resume)
+  handoffMode?: ProviderSwitchHandoffMode;
 }
 
 // FORK(model-switch-divider)
@@ -1658,6 +1661,8 @@ function reduceTimelineProviderSwitch(
     ...(item.fromSessionId !== undefined ? { fromSessionId: item.fromSessionId } : {}),
     ...(item.toSessionId !== undefined ? { toSessionId: item.toSessionId } : {}),
     context: item.context,
+    // FORK(same-harness-native-resume)
+    ...(item.handoffMode !== undefined ? { handoffMode: item.handoffMode } : {}),
   };
   return [...state, marker];
 }

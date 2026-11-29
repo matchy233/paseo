@@ -44,6 +44,7 @@ import type {
   AgentMetric,
   AgentProvider,
   ProviderSwitchContextSummary,
+  ProviderSwitchHandoffMode,
   ToolCallDetail,
 } from "@getpaseo/protocol/agent-types";
 import type { AgentAttachment } from "@getpaseo/protocol/messages";
@@ -1512,6 +1513,8 @@ export interface ProviderSwitchMarkerProps {
   fromModel?: string | null;
   toModel?: string | null;
   context: ProviderSwitchContextSummary;
+  // FORK(same-harness-native-resume)
+  handoffMode?: ProviderSwitchHandoffMode;
 }
 
 const providerSwitchStylesheet = StyleSheet.create((theme) => ({
@@ -1599,6 +1602,7 @@ export const ProviderSwitchMarker = memo(function ProviderSwitchMarker({
   fromModel,
   toModel,
   context,
+  handoffMode,
 }: ProviderSwitchMarkerProps) {
   const { t } = useTranslation();
   const { entries: providerEntries } = useProvidersSnapshot(serverId);
@@ -1614,11 +1618,15 @@ export const ProviderSwitchMarker = memo(function ProviderSwitchMarker({
     from: fromLabel,
     to: toLabel,
   });
-  const contextLine = t("message.providerSwitch.contextSummary", {
-    count: context.includedItems,
-    chars: context.charCount.toLocaleString(),
-    budget: context.budgetChars.toLocaleString(),
-  });
+  // FORK(same-harness-native-resume)
+  const contextLine =
+    handoffMode === "native_resume"
+      ? t("message.providerSwitch.nativeResume")
+      : t("message.providerSwitch.contextSummary", {
+          count: context.includedItems,
+          chars: context.charCount.toLocaleString(),
+          budget: context.budgetChars.toLocaleString(),
+        });
   const reasonsLine =
     context.truncated && context.omittedReasons?.length
       ? t("message.providerSwitch.trimmed", {
