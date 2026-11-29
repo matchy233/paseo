@@ -20,6 +20,8 @@ export function isTimelineTurnTrigger(item: {
   return (
     item.type === "user_message" ||
     item.type === "provider_switch" ||
+    // FORK(model-switch-divider)
+    item.type === "model_switch" ||
     (item.type === "tool_call" && (item.agentMessage !== undefined || item.name === "heartbeat"))
   );
 }
