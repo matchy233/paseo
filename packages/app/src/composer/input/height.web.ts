@@ -69,7 +69,13 @@ export function useComposerHeight({
       measure();
     });
     observer.observe(source);
-    return () => observer.disconnect();
+    // Owners report a replaced draft before the editor renders it, so follow the content itself.
+    const mutations = new MutationObserver(measure);
+    mutations.observe(source, { childList: true, subtree: true, characterData: true });
+    return () => {
+      observer.disconnect();
+      mutations.disconnect();
+    };
   }, [measure, contentRef, presentationKey]);
 
   const onTextChange = useCallback(() => measure(), [measure]);
