@@ -11,6 +11,7 @@ import {
   type DaemonWebSocketRuntimeDiagnosticSnapshot,
 } from "./diagnostics.js";
 import { DaemonSelfUpdateSessionController } from "./daemon-self-update-session-controller.js";
+import { defaultDaemonUpdateSource } from "../../daemon-update-source.js";
 import type { ManagedAgent } from "../../agent/agent-manager.js";
 import type { PersistedProjectRecord, PersistedWorkspaceRecord } from "../../workspace-registry.js";
 import type { HubRelationshipManagement } from "../../hub/relationship-controller.js";
@@ -21,6 +22,7 @@ export interface DaemonRuntimeConfig {
   worktreesRoot?: string;
   appBaseUrl?: string;
   desktopManaged?: boolean;
+  daemonUpdateSource?: string;
   getListenStatus?: (
     localEndpoint?: string,
   ) =>
@@ -115,6 +117,7 @@ export class DaemonSession {
       clientId: this.clientId,
       daemonVersion: this.daemonVersion ?? null,
       desktopManaged: this.daemonRuntimeConfig?.desktopManaged === true,
+      updateSource: this.daemonRuntimeConfig?.daemonUpdateSource ?? defaultDaemonUpdateSource(),
       emit: (msg) => this.host.emit(msg),
       emitLifecycleIntent: (intent) => this.host.emitLifecycleIntent(intent),
       sessionLogger: this.logger,

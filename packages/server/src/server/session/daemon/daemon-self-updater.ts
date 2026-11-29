@@ -18,6 +18,7 @@ export interface DaemonSelfUpdateResult {
 export interface DaemonSelfUpdateInput {
   daemonVersion: string | null;
   desktopManaged: boolean;
+  updateSource: string;
   onProgress: (phase: DaemonSelfUpdatePhase) => void;
   logger: DaemonSelfUpdateLogger;
 }
@@ -82,7 +83,7 @@ export class DaemonSelfUpdater {
       input.onProgress("downloading");
       input.onProgress("installing");
 
-      const result = await this.runtime.npm.installLatest(npmOptions);
+      const result = await this.runtime.npm.installLatest(input.updateSource, npmOptions);
       if (result.exitCode !== 0) {
         const error =
           result.stderr.trim() || result.stdout.trim() || `npm exited with code ${result.exitCode}`;
