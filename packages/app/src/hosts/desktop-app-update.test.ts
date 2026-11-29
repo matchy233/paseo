@@ -12,7 +12,8 @@ function result(status: string, error: string | null = null): DesktopAppUpdateRe
 }
 
 function fakeHost(readings: (string | null)[], answer: DesktopAppUpdateResult) {
-  let clock = 0;
+  // Not 0: a clock that starts at the epoch hides arithmetic on the deadline.
+  let clock = 1_764_000_000_000;
   let reads = 0;
   const sleeps: number[] = [];
   return {
