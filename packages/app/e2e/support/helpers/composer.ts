@@ -1,4 +1,7 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { getSchema, type Editor } from "@tiptap/core";
+import { serializeEditorDoc } from "@/composer/input/rich-text/doc";
+import { createComposerExtensions } from "@/composer/input/rich-text/extensions";
 import { buildHostWorkspaceRoute } from "@/utils/host-routes";
 import { createTempGitRepo } from "./workspace";
 import { connectSeedClient, type SeedDaemonClient } from "./seed-client";
@@ -9,6 +12,36 @@ import { getServerId } from "./server-id";
 import { waitForTabBar } from "./launcher";
 import { waitForSettledPosition } from "./sheet-layout";
 import { installDaemonWebSocketGate } from "./daemon-websocket-gate";
+
+export type ComposerEditorElement = HTMLElement & { editor?: Editor };
+
+export async function expectComposerText(
+  input: Locator,
+  text: string,
+  options?: { timeout?: number },
+): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        input.evaluate((element) =>
+          (element as ComposerEditorElement).editor?.getText({ blockSeparator: "\n" }),
+        ),
+      options,
+    )
+    .toBe(text);
+}
+
+export async function expectComposerMarkdown(input: Locator, markdown: string): Promise<void> {
+  const schema = getSchema(createComposerExtensions({ placeholder: () => "" }));
+  await expect
+    .poll(async () => {
+      const json = await input.evaluate((element) =>
+        (element as ComposerEditorElement).editor?.getJSON(),
+      );
+      return json && serializeEditorDoc(schema.nodeFromJSON(json)).value;
+    })
+    .toBe(markdown);
+}
 
 export async function controlFileUploadCompletion(page: Page) {
   const gate = await installDaemonWebSocketGate(page);
@@ -37,13 +70,11 @@ export async function expectComposerVisible(
 }
 
 export async function expectComposerDisabled(page: Page): Promise<void> {
-  // React Native TextInput with editable={false} renders as <textarea readonly> on web,
-  // not <textarea disabled>. Use not.toBeEditable() to match either form.
   await expect(composerInput(page)).not.toBeEditable({ timeout: 10_000 });
 }
 
 export async function expectComposerDraft(page: Page, text: string): Promise<void> {
-  await expect(composerInput(page)).toHaveValue(text, { timeout: 5_000 });
+  await expectComposerText(composerInput(page), text, { timeout: 5_000 });
 }
 
 export async function expectComposerEditable(page: Page): Promise<void> {
@@ -93,7 +124,7 @@ export async function sendDraftToQueue(page: Page): Promise<void> {
 export async function holdSendButton(page: Page, label: string): Promise<void> {
   await page.getByRole("button", { name: label, exact: true }).hover();
   await page.mouse.down();
-  await expect(composerInput(page)).toHaveValue("", { timeout: 5_000 });
+  await expectComposerDraft(page, "");
   await page.mouse.up();
 }
 
@@ -427,30 +458,63 @@ export async function selectComposerDraftRange(
   page: Page,
   start: number,
   end: number,
+  keyAfterSelection?: string,
 ): Promise<void> {
-  await composerInput(page).focus();
-  await composerInput(page).evaluate(
-    (element, selection) => {
-      const input = element as HTMLTextAreaElement;
-      input.setSelectionRange(selection.start, selection.end);
-      input.dispatchEvent(new Event("select", { bubbles: true }));
-    },
-    { start, end },
-  );
+  const input = composerInput(page);
+  await input.focus();
+  await input.evaluate(composerDraftSelection, { start, end, keyAfterSelection });
 }
+
+function composerDraftSelection(
+  element: Element,
+  range?: { start: number; end: number; keyAfterSelection?: string },
+): [number, number] {
+  const editor = (element as ComposerEditorElement).editor;
+  if (!editor) throw new Error("Composer editor is unavailable");
+
+  const blocks: { position: number; offset: number; length: number }[] = [];
+  let nextOffset = 0;
+  editor.state.doc.descendants((node, position) => {
+    if (!node.isTextblock) return;
+    const length = node.content.size;
+    blocks.push({ position: position + 1, offset: nextOffset, length });
+    nextOffset += length + 1;
+  });
+  const locate = (value: number, from: "offset" | "position", to: "offset" | "position") => {
+    const block = blocks.findLast((candidate) => candidate[from] <= value);
+    if (!block) throw new Error(`No composer text block for ${from} ${value}`);
+    return block[to] + Math.min(value - block[from], block.length);
+  };
+
+  if (range) {
+    editor.commands.setTextSelection({
+      from: locate(range.start, "offset", "position"),
+      to: locate(range.end, "offset", "position"),
+    });
+    if (range.keyAfterSelection) {
+      element.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: range.keyAfterSelection,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    }
+  }
+  const { from, to } = editor.state.selection;
+  return [locate(from, "position", "offset"), locate(to, "position", "offset")];
+}
+
+export async function readComposerDraftSelection(input: Locator): Promise<[number, number]> {
+  return input.evaluate(composerDraftSelection, undefined);
+}
+
 export async function expectComposerDraftSelection(
   page: Page,
   start: number,
   end: number,
 ): Promise<void> {
-  await expect
-    .poll(() =>
-      composerInput(page).evaluate((element) => {
-        const input = element as HTMLTextAreaElement;
-        return [input.selectionStart, input.selectionEnd];
-      }),
-    )
-    .toEqual([start, end]);
+  await expect.poll(() => readComposerDraftSelection(composerInput(page))).toEqual([start, end]);
 }
 export async function expectComposerFullscreenControls(page: Page): Promise<void> {
   await expect(page.getByRole("button", { name: "Exit fullscreen", exact: true })).toBeVisible();
@@ -539,7 +603,7 @@ export async function recordVisibleComposerGeometry(page: Page): Promise<void> {
       if (!running) return;
       for (const root of document.querySelectorAll('[data-testid="message-input-root"]')) {
         if (root.getClientRects().length === 0) continue;
-        const input = root.querySelector("textarea");
+        const input = root.querySelector("[data-composer-scroller]");
         if (input)
           frames.push({
             input: input.getBoundingClientRect().height,
