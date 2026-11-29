@@ -852,7 +852,9 @@ async function verifyBackgroundTypingStaysInGuest({ page, client, serverId, brow
       })
     ).resultJson,
   );
-  const composerValue = await composer.inputValue();
+  const composerValue = await composer.evaluate(
+    (element) => element.editor?.getText({ blockSeparator: "\n" }) ?? element.innerText,
+  );
   assert(
     composerValue === draft,
     `browser_type and browser_keypress in a background tab changed the focused composer: ${JSON.stringify(composerValue)}`,
