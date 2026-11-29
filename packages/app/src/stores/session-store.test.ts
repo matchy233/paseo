@@ -10,6 +10,7 @@ import {
   selectAgentSentMessages,
   selectAgentTurnPresentation,
   selectAgentTimelineState,
+  toDaemonServerInfo,
   useSessionStore,
   type Agent,
   type WorkspaceDescriptor,
@@ -748,6 +749,33 @@ describe("normalizeWorkspaceDescriptor", () => {
         mainRepoRoot: null,
       },
     });
+  });
+});
+
+describe("server info", () => {
+  it("follows the release channel of the host's registered desktop app", () => {
+    initializeTestSession();
+    const receive = (desktopAppReleaseChannel?: string) =>
+      useSessionStore.getState().updateSessionServerInfo(
+        "test-server",
+        toDaemonServerInfo({
+          status: "server_info",
+          serverId: "test-server",
+          hostname: "desk",
+          version: "0.18.1-matchy.10",
+          desktopManaged: true,
+          ...(desktopAppReleaseChannel ? { desktopAppReleaseChannel } : {}),
+        }),
+      );
+    const channel = () =>
+      useSessionStore.getState().sessions["test-server"]?.serverInfo?.desktopAppReleaseChannel;
+
+    receive("stable");
+    expect(channel()).toBe("stable");
+    receive("beta");
+    expect(channel()).toBe("beta");
+    receive();
+    expect(channel()).toBeUndefined();
   });
 });
 
