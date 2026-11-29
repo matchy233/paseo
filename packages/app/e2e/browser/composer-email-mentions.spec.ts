@@ -6,6 +6,7 @@ import {
   fillComposerDraft,
   enterComposerFullscreen,
   exitComposerFullscreen,
+  readComposerDraftSelection,
   resizeComposerViewport,
   selectComposerDraftRange,
 } from "../support/helpers/composer";
@@ -80,12 +81,10 @@ test("fullscreen mention keys edit the draft while inline keys still complete fi
     await selectComposerDraftRange(page, draft.length, draft.length);
     await composerLocator(page).press("ArrowUp");
     await expect
-      .poll(() =>
-        composerLocator(page).evaluate((element) => {
-          const input = element as HTMLTextAreaElement;
-          return input.selectionStart === input.selectionEnd && input.selectionStart < 23;
-        }),
-      )
+      .poll(async () => {
+        const [start, end] = await readComposerDraftSelection(composerLocator(page));
+        return start === end && start < "First line\nSecond line\n".length;
+      })
       .toBe(true);
     await selectComposerDraftRange(page, draft.length, draft.length);
     await composerLocator(page).press("Enter");
