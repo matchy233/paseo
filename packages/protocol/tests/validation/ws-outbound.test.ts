@@ -350,9 +350,9 @@ const SourceSchema = z.object({
     });
 
     const native = stream({ ...marker, handoffMode: "native_resume" });
-    expect(validateWSOutboundMessage(native)).toEqual({ success: true, data: native });
+    expect(validateWSOutboundMessage(native)).toEqual({ success: true, data: native, skipped: [] });
     const legacy = stream(marker);
-    expect(validateWSOutboundMessage(legacy)).toEqual({ success: true, data: legacy });
+    expect(validateWSOutboundMessage(legacy)).toEqual({ success: true, data: legacy, skipped: [] });
     expect(validateWSOutboundMessage(stream({ ...marker, handoffMode: "copy" })).success).toBe(
       false,
     );
