@@ -11,7 +11,6 @@ import {
   resolveConfigFromPersisted,
   resolveReloadableConfig,
 } from "./config.js";
-import { defaultDaemonUpdateSource } from "./daemon-update-source.js";
 import { loadPersistedConfig } from "./persisted-config.js";
 
 const roots: string[] = [];
@@ -102,7 +101,9 @@ describe("server config", () => {
 
     const config = loadConfig(paseoHome, { env: {} });
 
-    expect(config.daemonUpdateSource).toBe(defaultDaemonUpdateSource());
+    expect(config.daemonUpdateSource).toBe(
+      "https://github.com/matchy233/paseo/releases/latest/download/paseo-cli.tgz",
+    );
   });
 
   test("loads the daemon update source from daemon.updateSource", async () => {
