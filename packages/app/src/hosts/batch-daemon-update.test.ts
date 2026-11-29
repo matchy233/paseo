@@ -3,6 +3,7 @@ import {
   canBatchUpdateDaemon,
   isDaemonBehind,
   resolveHostUpdateKind,
+  resolveLocalDaemon,
   shouldOfferDaemonUpdate,
   updateSelectedDaemons,
 } from "./batch-daemon-update";
@@ -125,4 +126,20 @@ test("the host page offers an update by comparing with the right source", () => 
   expect(
     shouldOfferDaemonUpdate({ ...local, appVersion: fork, daemonVersion: "0.18.1-matchy.1" }),
   ).toBe(true);
+});
+
+test("the local daemon is known only once its id is loaded, and on the desktop app only with an id", () => {
+  expect(resolveLocalDaemon({ status: "loading" }, true)).toEqual({ known: false });
+  expect(resolveLocalDaemon({ status: "error" }, true)).toEqual({ known: false });
+  expect(resolveLocalDaemon({ status: "resolved", serverId: null }, true)).toEqual({
+    known: false,
+  });
+  expect(resolveLocalDaemon({ status: "resolved", serverId: "srv_local" }, true)).toEqual({
+    known: true,
+    serverId: "srv_local",
+  });
+  expect(resolveLocalDaemon({ status: "resolved", serverId: null }, false)).toEqual({
+    known: true,
+    serverId: null,
+  });
 });
