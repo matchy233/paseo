@@ -1517,6 +1517,7 @@ test("advertises client capabilities in hello", async () => {
       reasoning_merge_enum: true,
       terminal_reflowable_snapshot: true,
       terminal_chunked_replay: true,
+      timeline_model_switches: true,
       timeline_notifications: true,
       timeline_provider_switches: true,
       plugin_timeline_items: true,
