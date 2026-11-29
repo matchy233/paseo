@@ -28,8 +28,11 @@ export async function waitForSettledPosition(locator: Locator): Promise<void> {
   await expect
     .poll(
       async () => {
-        const { y } = await readBox(locator);
-        const settled = previousTop === y;
+        // A menu surface remounts once it is placed, so the node a read resolved can be gone
+        // before it is measured; that read is not settled yet. A throw here would end the poll.
+        const box = await locator.boundingBox();
+        const y = box?.y ?? null;
+        const settled = y !== null && previousTop === y;
         previousTop = y;
         return settled;
       },
