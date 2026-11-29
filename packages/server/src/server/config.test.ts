@@ -95,6 +95,43 @@ describe("server config", () => {
     expect(config.providerCatalogRefreshTimeoutMs).toBe(180_000);
   });
 
+  test("defaults the daemon update source to the npm package", async () => {
+    const paseoHome = await mkdtemp(path.join(os.tmpdir(), "paseo-config-update-source-"));
+    roots.push(paseoHome);
+
+    const config = loadConfig(paseoHome, { env: {} });
+
+    expect(config.daemonUpdateSource).toBe("@getpaseo/cli@latest");
+  });
+
+  test("loads the daemon update source from daemon.updateSource", async () => {
+    const paseoHome = await mkdtemp(path.join(os.tmpdir(), "paseo-config-update-source-"));
+    roots.push(paseoHome);
+    await writeFile(
+      path.join(paseoHome, "config.json"),
+      JSON.stringify({ daemon: { updateSource: "https://example.test/paseo-cli.tgz" } }),
+    );
+
+    const config = loadConfig(paseoHome, { env: {} });
+
+    expect(config.daemonUpdateSource).toBe("https://example.test/paseo-cli.tgz");
+  });
+
+  test("PASEO_DAEMON_UPDATE_SOURCE overrides daemon.updateSource", async () => {
+    const paseoHome = await mkdtemp(path.join(os.tmpdir(), "paseo-config-update-source-"));
+    roots.push(paseoHome);
+    await writeFile(
+      path.join(paseoHome, "config.json"),
+      JSON.stringify({ daemon: { updateSource: "https://example.test/persisted.tgz" } }),
+    );
+
+    const config = loadConfig(paseoHome, {
+      env: { PASEO_DAEMON_UPDATE_SOURCE: "https://example.test/env.tgz" },
+    });
+
+    expect(config.daemonUpdateSource).toBe("https://example.test/env.tgz");
+  });
+
   test("resolves reload state from the supplied validated snapshot", async () => {
     const paseoHome = await mkdtemp(path.join(os.tmpdir(), "paseo-config-snapshot-"));
     roots.push(paseoHome);
