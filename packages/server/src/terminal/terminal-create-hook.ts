@@ -1,3 +1,4 @@
+import { windowsCommandShell } from "@getpaseo/plugin/internal/windows-command";
 import type { PluginLifecycle } from "../server/plugins/lifecycle/index.js";
 import { applyLaunchWrap } from "../utils/launch-wrap.js";
 import { resolveDefaultTerminalShell } from "./default-terminal-shell.js";
@@ -27,9 +28,18 @@ export function withTerminalCreateHook(
         input: origin?.input ?? null,
         env: options.env ?? {},
       });
-      if (!request.wrap) return manager.createTerminal({ ...options, env: request.env });
+      // Existing paseo.json commands on Windows use cmd.exe syntax.
+      const scriptedShell =
+        process.platform === "win32" &&
+        (origin?.source === "script" || origin?.source === "worktree")
+          ? windowsCommandShell(options.baseEnv ?? process.env)
+          : undefined;
+      const shellOrCommand = options.command ?? scriptedShell;
+      if (!request.wrap) {
+        return manager.createTerminal({ ...options, command: shellOrCommand, env: request.env });
+      }
       const command =
-        options.command ?? (await resolveDefaultTerminalShell({ env: options.baseEnv }));
+        shellOrCommand ?? (await resolveDefaultTerminalShell({ env: options.baseEnv }));
       const launch = applyLaunchWrap({ command, args }, request.wrap);
       return manager.createTerminal({ ...options, env: request.env, ...launch });
     },
