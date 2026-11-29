@@ -3,6 +3,7 @@ import { Text, View } from "react-native";
 import { ArrowLeftToLine, RotateCw, Settings } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { HostRefusalEmptyState } from "@/hosts/host-refusal-alert";
@@ -60,7 +61,9 @@ export function AgentRouteResolutionView({
       <View style={styles.emptyState} testID="agent-route-lookup-error">
         <View style={styles.textStack}>
           <Text style={styles.title}>{t("agentPanel.states.failedToLoad")}</Text>
-          <Text style={styles.error}>{resolution.error}</Text>
+        </View>
+        <View style={styles.errorCard}>
+          <Alert variant="error" size="sm" description={resolution.error} />
         </View>
         <View style={styles.actions}>
           <Button variant="default" leftIcon={RotateCw} onPress={onRetry}>
@@ -111,8 +114,12 @@ export function AgentRouteResolutionView({
                 status: formatConnectionStatus(resolution.connectionStatus),
               })}
         </Text>
-        {lastHostError ? <Text style={styles.error}>{lastHostError}</Text> : null}
       </View>
+      {lastHostError ? (
+        <View style={styles.errorCard}>
+          <Alert variant="error" size="sm" description={lastHostError} />
+        </View>
+      ) : null}
       {!isConnecting ? (
         <View style={styles.actions}>
           <Button variant="default" leftIcon={RotateCw} onPress={onRetry}>
@@ -151,10 +158,9 @@ const styles = StyleSheet.create((theme) => ({
     color: theme.colors.foregroundMuted,
     textAlign: "center",
   },
-  error: {
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.destructive,
-    textAlign: "center",
+  errorCard: {
+    width: "100%",
+    maxWidth: 520,
   },
   actions: {
     flexDirection: "row",
