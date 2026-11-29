@@ -2,6 +2,7 @@ import { expect, test } from "../support/fixtures";
 import { gotoAppShell } from "../support/helpers/app";
 import {
   expectFooterActionsInline,
+  routeNewerDaemonRelease,
   seedDockedSidebarWidth,
 } from "../support/helpers/sidebar-footer-overflow";
 import { seedSidebarFooterPreferences } from "../support/helpers/sidebar-nav-settings";
@@ -22,6 +23,7 @@ test("a touchscreen laptop keeps sidebar actions visible with a fine primary poi
   // Five pointer-sized actions fit in 200px where touch-sized ones would not; the Usage icon is the
   // fifth while the Usage item is off.
   await seedSidebarFooterPreferences(page, [{ key: "usage", visible: false }]);
+  await routeNewerDaemonRelease(page);
   await seedDockedSidebarWidth(page, 200);
   await gotoAppShell(page);
   expect(

@@ -14,6 +14,16 @@ const FOOTER_LINE_TEST_IDS = [
 // Browser layout boxes include floating-point rounding, even for whole-pixel styles.
 const GEOMETRY_TOLERANCE = 0.01;
 
+/**
+ * The footer shows its update action only while a host runs an older daemon than npm's latest
+ * release, so pretend a newer one exists. Call before the app loads.
+ */
+export async function routeNewerDaemonRelease(page: Page): Promise<void> {
+  await page.route("https://registry.npmjs.org/@getpaseo/cli/latest", (route) =>
+    route.fulfill({ json: { version: "999.0.0" } }),
+  );
+}
+
 /** Open the app with the docked sidebar at `width`, as if the user had dragged it there. */
 export async function seedDockedSidebarWidth(page: Page, width: number): Promise<void> {
   await page.addInitScript((sidebarWidth) => {
