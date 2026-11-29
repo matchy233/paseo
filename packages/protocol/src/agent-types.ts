@@ -434,6 +434,9 @@ export interface ProviderSwitchTimelineItem {
   fromSessionId?: string | null;
   toSessionId?: string | null;
   context: ProviderSwitchContextSummary;
+  // FORK(same-harness-native-resume)
+  /** Absent on markers written before the field existed, which all handed off text. */
+  handoffMode?: ProviderSwitchHandoffMode;
 }
 
 // FORK(model-switch-divider): a same-provider model or thinking change between two turns.
@@ -445,6 +448,12 @@ export interface ModelSwitchTimelineItem {
   fromThinkingOptionId?: string | null;
   toThinkingOptionId?: string | null;
 }
+
+/**
+ * `native_resume`: the target provider resumed the source's own session, so it has the whole
+ * conversation and no summary was sent. `text_handoff`: a new session got a chat history summary.
+ */
+export type ProviderSwitchHandoffMode = "native_resume" | "text_handoff";
 
 export interface AgentTaskItem {
   text: string;
