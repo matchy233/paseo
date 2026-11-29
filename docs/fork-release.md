@@ -18,8 +18,8 @@ Download `fork-desktop-windows-x64` from the run. Check these files before publi
 - `release/latest.yml` has the fork version and `rolloutHours: 0`. Its `path` and `files` point
   to the installer, and its SHA-512 matches the installer.
 - `app-update.yml` has `provider: github`, `owner: matchy233`, `repo: paseo`, and `channel: latest`.
-- `release/getpaseo-cli-<version>.tgz` is present; it is the fork CLI tarball that remote hosts
-  install from the sidebar's **Update** action.
+- `release/paseo-cli.tgz` is present; it is the fork CLI tarball that remote hosts install from
+  the sidebar's **Update** action.
 
 Once the dry run passes, run the same command with `-f publish=true` while `matchy` still points to
 the checked commit, and pass the release notes as `notes`. The workflow uploads the installer,
@@ -81,13 +81,15 @@ Beta install gets betas and stable releases alike. The fork maps Beta to electro
 channel skips every tag whose first prerelease identifier is not `alpha` or `beta`, which is every
 fork tag.
 
-The build also packs `packages/cli` into `getpaseo-cli-<version>.tgz` and uploads it to the same
-release. The daemon's default update source points at that tarball
-(`packages/server/src/server/daemon-update-source.ts`, `FORK(matchy-cli-update-source)`), so the
-sidebar's **Update all hosts** reinstalls the fork CLI instead of the upstream npm package. The
-source is configurable per daemon with `daemon.updateSource` in `config.json` or the
-`PASEO_DAEMON_UPDATE_SOURCE` environment variable, and the daemon advertises it to clients in the
-`server_info` message's optional `daemonUpdateSource` field.
+The build also packs `packages/cli` and uploads it to the same release as `paseo-cli.tgz`. The
+name is fixed across releases, so the daemon's default update source
+(`packages/server/src/server/daemon-update-source.ts`, `FORK(matchy-cli-update-source)`) is the
+stable URL `https://github.com/matchy233/paseo/releases/latest/download/paseo-cli.tgz`. GitHub
+resolves `latest/download` to the newest non-prerelease release — the Stable channel — so the
+sidebar's **Update all hosts** reinstalls the fork CLI from the latest stable release instead of
+the upstream npm package. The source is configurable per daemon with `daemon.updateSource` in
+`config.json` or the `PASEO_DAEMON_UPDATE_SOURCE` environment variable, and the daemon advertises
+it to clients in the `server_info` message's optional `daemonUpdateSource` field.
 
 To verify an install, open `resources\app-update.yml` in the installed Paseo folder (usually
 `%LOCALAPPDATA%\Programs\Paseo` for a per-user install). Compare its values with the artifact
