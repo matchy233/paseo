@@ -466,6 +466,7 @@ export const ar: TranslationResources = {
     providerSwitch: {
       switched: "تم التبديل من {{from}} إلى {{to}}",
       contextSummary: "تم نقل {{count}} عنصر ({{chars}} / {{budget}} حرف)",
+      nativeResume: "تمت متابعة الجلسة نفسها مع الاحتفاظ بالسجل كاملًا",
       trimmed: "تم الاقتطاع: {{reasons}}",
       reasonTailWindow: "سجل أقدم خارج النطاق",
       reasonCharBudget: "حد الأحرف",

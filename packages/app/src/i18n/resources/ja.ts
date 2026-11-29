@@ -471,6 +471,7 @@ export const ja: TranslationResources = {
     providerSwitch: {
       switched: "{{from}} から {{to}} に切り替えました",
       contextSummary: "{{count}} 件を引き継ぎました ({{chars}} / {{budget}} 文字)",
+      nativeResume: "同じセッションを継続し、履歴をすべて保持しました",
       trimmed: "省略: {{reasons}}",
       reasonTailWindow: "ウィンドウ外の古い履歴",
       reasonCharBudget: "文字数上限",

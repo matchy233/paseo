@@ -919,6 +919,39 @@ describe("ReplicaCache", () => {
     expect((await reader.readTimeline(SERVER_ID, "agent-1"))?.items).toEqual([divider]);
   });
 
+  it("keeps whether a cached provider switch resumed the same session", async () => {
+    const storage = new MemoryStorage();
+    const writer = createCache(storage);
+    const switchItem = (id: string, seq: number): StreamItem => ({
+      kind: "provider_switch",
+      id,
+      fromProvider: "claude",
+      toProvider: "claude-tesla",
+      fromSessionId: "session-1",
+      toSessionId: "session-1",
+      context: { includedItems: 0, truncated: false, charCount: 0, budgetChars: 100_000 },
+      timestamp: new Date("2026-07-18T08:02:00.000Z"),
+      timelineCursor: { epoch: "epoch-1", seq, anchorSeq: seq },
+    });
+    const nativeResume: StreamItem = {
+      ...(switchItem("switch-1", 11) as Extract<StreamItem, { kind: "provider_switch" }>),
+      handoffMode: "native_resume",
+    };
+    const legacy = switchItem("switch-2", 12);
+    writer.commitTimeline(SERVER_ID, "agent-1", {
+      agentId: "agent-1",
+      items: [nativeResume, legacy],
+      range: { epoch: "epoch-1", startSeq: 11, endSeq: 12 },
+      hasOlder: false,
+    });
+    await writer.flush();
+
+    const reader = createCache(storage);
+    const items = (await reader.readTimeline(SERVER_ID, "agent-1"))?.items;
+    expect(items).toEqual([nativeResume, legacy]);
+    expect(items?.[1]).not.toHaveProperty("handoffMode");
+  });
+
   it("drops cached plugin timeline items without a plugin-local id", async () => {
     const storage = new MemoryStorage();
     const writer = createCache(storage);
