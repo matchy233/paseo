@@ -4,10 +4,10 @@ import RotateCw from "lucide-react-native/icons/rotate-cw";
 import Settings from "lucide-react-native/icons/settings";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { LoadingState } from "@/components/ui/loading-state";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { HostRefusalEmptyState } from "@/hosts/host-refusal-alert";
 import { formatConnectionStatus } from "@/utils/daemons";
 import { useNativeSplashHold } from "@/native-splash";
@@ -250,19 +250,12 @@ function WorkspaceUnreachable({
             status: formatConnectionStatus(state.connectionStatus),
           })}
         </Text>
-        {state.lastError ? (
-          <Tooltip delayDuration={0} enabledOnDesktop enabledOnMobile={false}>
-            <TooltipTrigger asChild>
-              <Text style={styles.error} numberOfLines={3}>
-                {state.lastError}
-              </Text>
-            </TooltipTrigger>
-            <TooltipContent side="top" align="center" offset={8}>
-              <Text style={styles.errorTooltip}>{state.lastError}</Text>
-            </TooltipContent>
-          </Tooltip>
-        ) : null}
       </View>
+      {state.lastError ? (
+        <View style={styles.errorCard}>
+          <Alert variant="error" size="sm" description={state.lastError} />
+        </View>
+      ) : null}
       <View style={styles.actions}>
         <Button variant="default" leftIcon={RotateCw} onPress={onRetry}>
           {t("common.actions.retry")}
@@ -333,10 +326,9 @@ const styles = StyleSheet.create((theme) => ({
     lineHeight: Math.round(theme.fontSize.base * 1.4),
     textAlign: "center",
   },
-  errorTooltip: {
-    color: theme.colors.popoverForeground,
-    fontSize: theme.fontSize.base,
-    maxWidth: 420,
+  errorCard: {
+    width: "100%",
+    maxWidth: 520,
   },
   actions: {
     flexDirection: "row",
