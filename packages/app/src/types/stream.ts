@@ -92,6 +92,7 @@ export type StreamItem =
   | NotificationItem
   | CompactionItem
   | ProviderSwitchItem
+  | ModelSwitchItem
   | PluginTimelineStreamItem
   | TurnSummaryItem;
 
@@ -126,6 +127,20 @@ export interface ProviderSwitchItem {
   fromSessionId?: string | null;
   toSessionId?: string | null;
   context: ProviderSwitchContextSummary;
+}
+
+// FORK(model-switch-divider)
+export interface ModelSwitchItem {
+  kind: "model_switch";
+  id: string;
+  timelineCursor?: TimelinePosition;
+  turnId?: string;
+  timestamp: Date;
+  provider: AgentProvider;
+  fromModel?: string | null;
+  toModel?: string | null;
+  fromThinkingOptionId?: string | null;
+  toThinkingOptionId?: string | null;
 }
 
 export interface UserMessageItem {
@@ -1669,6 +1684,50 @@ function reduceTimelineProviderSwitch(
   return [...state, marker];
 }
 
+// FORK(model-switch-divider)
+function reduceTimelineModelSwitch(
+  state: StreamItem[],
+  item: Extract<AgentTimelineItem, { type: "model_switch" }>,
+  timestamp: Date,
+  timelineCursor?: TimelinePosition,
+): StreamItem[] {
+  const switchId =
+    timelineCursor !== undefined
+      ? `model_switch:${timelineCursor.epoch}:${timelineCursor.anchorSeq}`
+      : createUniqueTimelineId(state, "model_switch", item.toModel ?? "", timestamp);
+  if (state.some((existing) => existing.kind === "model_switch" && existing.id === switchId)) {
+    return state;
+  }
+  const divider: ModelSwitchItem = {
+    id: switchId,
+    ...(timelineCursor ? { timelineCursor } : {}),
+    timestamp,
+    ...modelSwitchFields(item),
+  };
+  return [...state, divider];
+}
+
+// FORK(model-switch-divider): the wire item, the stream item and the cached row share these fields.
+export function modelSwitchFields(
+  item: Pick<
+    ModelSwitchItem,
+    "provider" | "fromModel" | "toModel" | "fromThinkingOptionId" | "toThinkingOptionId"
+  >,
+) {
+  return {
+    kind: "model_switch" as const,
+    provider: item.provider,
+    ...(item.fromModel !== undefined ? { fromModel: item.fromModel } : {}),
+    ...(item.toModel !== undefined ? { toModel: item.toModel } : {}),
+    ...(item.fromThinkingOptionId !== undefined
+      ? { fromThinkingOptionId: item.fromThinkingOptionId }
+      : {}),
+    ...(item.toThinkingOptionId !== undefined
+      ? { toThinkingOptionId: item.toThinkingOptionId }
+      : {}),
+  };
+}
+
 function reduceTimelineEvent(
   state: StreamItem[],
   event: Extract<AgentStreamEventPayload, { type: "timeline" }>,
@@ -1744,6 +1803,8 @@ function reduceTimelineEvent(
       return reduceTimelineCompaction(state, item, timestamp, timelineCursor);
     case "provider_switch":
       return reduceTimelineProviderSwitch(state, item, timestamp, timelineCursor);
+    case "model_switch":
+      return reduceTimelineModelSwitch(state, item, timestamp, timelineCursor);
     case "plugin":
       return appendPluginTimelineItem(state, item, timestamp, timelineCursor);
     default:
