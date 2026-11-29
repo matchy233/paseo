@@ -107,6 +107,36 @@ describe("provider switching protocol", () => {
     expect(isTimelineTurnTrigger(item)).toBe(true);
   });
 
+  // FORK(model-switch-divider)
+  it("parses model_switch timeline items, marks them turn triggers and accepts the hello capability", () => {
+    const item = AgentTimelineItemPayloadSchema.parse({
+      type: "model_switch",
+      provider: "claude",
+      fromModel: "opus",
+      toModel: "sonnet",
+      fromThinkingOptionId: "medium",
+      toThinkingOptionId: null,
+    });
+    expect(item).toEqual({
+      type: "model_switch",
+      provider: "claude",
+      fromModel: "opus",
+      toModel: "sonnet",
+      fromThinkingOptionId: "medium",
+      toThinkingOptionId: null,
+    });
+    expect(isTimelineTurnTrigger(item)).toBe(true);
+
+    const hello = WSHelloMessageSchema.parse({
+      type: "hello",
+      clientId: "client-1",
+      clientType: "browser",
+      protocolVersion: 1,
+      capabilities: { [CLIENT_CAPS.timelineModelSwitches]: true },
+    });
+    expect(hello.capabilities?.[CLIENT_CAPS.timelineModelSwitches]).toBe(true);
+  });
+
   it("supports optional activeSegmentStartSeq on fetch_agent_timeline_response", () => {
     const base = {
       type: "fetch_agent_timeline_response" as const,

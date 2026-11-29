@@ -26,6 +26,8 @@ export function isTimelineTurnTrigger(item: { type: string; name?: string }): bo
   return (
     item.type === "user_message" ||
     item.type === "provider_switch" ||
+    // FORK(model-switch-divider)
+    item.type === "model_switch" ||
     (item.type === "tool_call" &&
       item.name !== undefined &&
       DELIVERED_PROMPT_TOOL_NAMES.has(item.name))

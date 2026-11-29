@@ -437,6 +437,16 @@ export interface ProviderSwitchTimelineItem {
   context: ProviderSwitchContextSummary;
 }
 
+// FORK(model-switch-divider): a same-provider model or thinking change between two turns.
+export interface ModelSwitchTimelineItem {
+  type: "model_switch";
+  provider: AgentProvider;
+  fromModel?: string | null;
+  toModel?: string | null;
+  fromThinkingOptionId?: string | null;
+  toThinkingOptionId?: string | null;
+}
+
 export interface AgentTaskItem {
   text: string;
   completed: boolean;
@@ -473,7 +483,8 @@ export type AgentTimelineItem =
     }
   | CompactionTimelineItem
   | PluginTimelineItem
-  | ProviderSwitchTimelineItem;
+  | ProviderSwitchTimelineItem
+  | ModelSwitchTimelineItem;
 
 export type AgentStreamEvent =
   | { type: "thread_started"; sessionId: string; provider: AgentProvider }
