@@ -472,6 +472,12 @@ export const en = {
       reasonTailWindow: "older history beyond window",
       reasonCharBudget: "character budget",
     },
+    // FORK(model-switch-divider)
+    modelSwitch: {
+      transition: "{{from}} → {{to}}",
+      accessibilityLabel: "Model changed from {{from}} to {{to}}",
+      defaultModel: "Default model",
+    },
     compaction: {
       loading: "Compacting...",
       auto: "Context automatically compacted",
