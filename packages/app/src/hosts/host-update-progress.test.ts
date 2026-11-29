@@ -1,8 +1,11 @@
 import { expect, test } from "vitest";
 import {
-  HostUpdateProgressStore,
+  clearHostUpdateProgress,
+  hostUpdateProgress,
   resolveDaemonUpdateStage,
   resolveDesktopAppUpdateStage,
+  setHostUpdateStage,
+  startHostUpdateProgress,
 } from "./host-update-progress";
 
 const hosts = [
@@ -43,31 +46,29 @@ test("a daemon's update phase becomes the stage the host shows", () => {
 });
 
 test("a run starts every host at the beginning and keeps the order it was given", () => {
-  const store = new HostUpdateProgressStore();
-  store.start(hosts);
-  expect(store.getSnapshot()).toEqual([
+  startHostUpdateProgress(hosts);
+  expect(hostUpdateProgress.getState()).toEqual([
     { serverId: "mechrevo", label: "mechrevo", stage: { kind: "starting" } },
     { serverId: "mini", label: "mac mini", stage: { kind: "starting" } },
   ]);
 });
 
 test("each host's stage changes on its own and only while the run holds it", () => {
-  const store = new HostUpdateProgressStore();
   const seen: number[] = [];
-  const unsubscribe = store.subscribe(() => seen.push(store.getSnapshot().length));
-  store.start(hosts);
-  const started = store.getSnapshot();
+  const unsubscribe = hostUpdateProgress.subscribe((entries) => seen.push(entries.length));
+  startHostUpdateProgress(hosts);
+  const started = hostUpdateProgress.getState();
 
-  store.set("mini", { kind: "downloading", percent: 7 });
-  expect(store.getSnapshot()[1]?.stage).toEqual({ kind: "downloading", percent: 7 });
-  expect(store.getSnapshot()[0]).toBe(started[0]);
+  setHostUpdateStage("mini", { kind: "downloading", percent: 7 });
+  expect(hostUpdateProgress.getState()[1]?.stage).toEqual({ kind: "downloading", percent: 7 });
+  expect(hostUpdateProgress.getState()[0]).toBe(started[0]);
 
-  store.set("stranger", { kind: "installing" });
-  expect(store.getSnapshot()).toHaveLength(2);
+  setHostUpdateStage("stranger", { kind: "installing" });
+  expect(hostUpdateProgress.getState()).toHaveLength(2);
 
-  store.clear();
-  expect(store.getSnapshot()).toEqual([]);
+  clearHostUpdateProgress();
+  expect(hostUpdateProgress.getState()).toEqual([]);
   unsubscribe();
-  store.start(hosts);
+  startHostUpdateProgress(hosts);
   expect(seen).toEqual([2, 2, 0]);
 });
