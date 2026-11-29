@@ -13,6 +13,11 @@ import {
   updateSelectedDaemons,
 } from "@/hosts/batch-daemon-update";
 import { type DesktopAppUpdateRefusal, updateDesktopAppHost } from "@/hosts/desktop-app-update";
+import {
+  hostUpdateProgressStore,
+  resolveDaemonUpdateStage,
+  resolveDesktopAppUpdateStage,
+} from "@/hosts/host-update-progress";
 import { useLatestDaemonRelease } from "@/hosts/latest-daemon-release";
 import { useLatestDesktopRelease } from "@/hosts/latest-desktop-release";
 import { useLocalDaemonServerIdState } from "@/hooks/use-is-local-daemon";
@@ -30,6 +35,7 @@ import {
 import { updateConnectedDaemon } from "@/screens/settings/daemon-lifecycle";
 import { type DaemonServerInfo, useSessionStore } from "@/stores/session-store";
 import { confirmDialog } from "@/utils/confirm-dialog";
+import { HostUpdateProgress } from "./host-update-progress";
 import { useSidebarAppToast } from "./sidebar-toast-region";
 
 type Translate = ReturnType<typeof useTranslation>["t"];
@@ -156,7 +162,13 @@ function updateOneHost(t: Translate, { serverId }: { serverId: string }) {
   if (!canBatchUpdateDaemon("online", client.getLastServerInfoMessage())) {
     throw new Error(t("settings.host.daemon.update.unavailableMessage"));
   }
-  return updateConnectedDaemon(serverId, client, crypto.randomUUID());
+  const requestId = crypto.randomUUID();
+  const unfollow = client.on("daemon.update.progress", (message) => {
+    if (message.payload.requestId !== requestId) return;
+    const stage = resolveDaemonUpdateStage(message.payload.phase);
+    if (stage !== null) hostUpdateProgressStore.set(serverId, stage);
+  });
+  return updateConnectedDaemon(serverId, client, requestId).finally(unfollow);
 }
 
 // The host is down while its installer runs and the runtime may replace its client, so read it fresh each time.
@@ -184,16 +196,34 @@ function describeDesktopRefusal(
 
 function updateOneDesktopApp(t: Translate, { serverId }: { serverId: string }) {
   const client = requireOnlineClient(t, serverId);
+  const requestId = crypto.randomUUID();
   return updateDesktopAppHost({
-    requestUpdate: () => client.requestDesktopAppUpdate(),
+    requestUpdate: () => client.requestDesktopAppUpdate(requestId),
     readVersion: () => readHostVersion(serverId),
     describeRefusal: (refusal, error) => describeDesktopRefusal(t, refusal, error),
     timeoutMessage: t("sidebar.hostUpdate.desktopTimedOut"),
+    subscribeProgress: (report) =>
+      client.on("daemon.desktop_app.update.progress", (message) => {
+        if (message.payload.requestId !== requestId) return;
+        const stage = resolveDesktopAppUpdateStage(message.payload);
+        if (stage !== null) hostUpdateProgressStore.set(serverId, stage);
+        report(message.payload);
+      }),
   });
 }
 
-function updateOneTarget(t: Translate, host: HostTarget) {
-  return host.kind === "desktopApp" ? updateOneDesktopApp(t, host) : updateOneHost(t, host);
+async function updateOneTarget(t: Translate, host: HostTarget) {
+  try {
+    const result =
+      host.kind === "desktopApp"
+        ? await updateOneDesktopApp(t, host)
+        : await updateOneHost(t, host);
+    hostUpdateProgressStore.set(host.serverId, { kind: "done", version: result.workerVersion });
+    return result;
+  } catch (error) {
+    hostUpdateProgressStore.set(host.serverId, { kind: "failed" });
+    throw error;
+  }
 }
 
 export function useBatchHostUpdate() {
@@ -222,14 +252,17 @@ export function useBatchHostUpdate() {
   }
 
   async function updateHosts(appWaits: boolean): Promise<boolean> {
-    const dismissProgress = toast.show(t("sidebar.hostUpdate.pending"), {
-      variant: "info",
-      durationMs: null,
-      testID: "sidebar-host-update-progress",
-    });
+    hostUpdateProgressStore.start(targets);
+    const dismissProgress = toast.show(
+      <HostUpdateProgress title={t("sidebar.hostUpdate.pending")} />,
+      { variant: "info", durationMs: null, testID: "sidebar-host-update-progress" },
+    );
     const results = await updateSelectedDaemons(targets, (host) =>
       updateOneTarget(t, host),
-    ).finally(dismissProgress);
+    ).finally(() => {
+      dismissProgress();
+      hostUpdateProgressStore.clear();
+    });
     const updated = results.updated.map(({ label, version }) => `${label} (${version})`);
     const success = updated.length
       ? t("sidebar.hostUpdate.updated", { hosts: updated.join(", ") })
