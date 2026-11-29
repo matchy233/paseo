@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import {
   canBatchUpdateDaemon,
   isDaemonBehind,
-  resolveHostUpdateKind,
+  resolveHostUpdate,
   resolveLocalDaemon,
   shouldOfferDaemonUpdate,
   updateSelectedDaemons,
@@ -17,39 +17,62 @@ const desktopHost = {
   },
   isLocalDaemon: false,
   latestDaemonVersion: "0.18.1",
-  latestDesktopVersion: "0.18.1-matchy.3",
+  desktopReleases: { stable: "0.18.1-matchy.3", beta: "0.18.1-matchy.3" },
 } as const;
 
-function desktopHostAt(version: string, latestDesktopVersion: string | null) {
+function desktopHostAt(
+  version: string,
+  desktopReleases: { stable: string | null; beta: string | null } | null,
+  desktopAppReleaseChannel?: string,
+) {
   return {
     ...desktopHost,
-    serverInfo: { ...desktopHost.serverInfo, version },
-    latestDesktopVersion,
+    serverInfo: { ...desktopHost.serverInfo, version, desktopAppReleaseChannel },
+    desktopReleases,
   };
 }
 
+const stable = (version: string | null) => ({ stable: version, beta: null });
+const desktopUpdate = (latest: string) => ({ kind: "desktopApp", latest });
+
 test("a remote desktop app is offered when it is behind the fork's latest release", () => {
-  expect(resolveHostUpdateKind(desktopHost)).toBe("desktopApp");
-  expect(resolveHostUpdateKind(desktopHostAt("0.18.1-matchy.3", "0.18.1-matchy.3"))).toBeNull();
-  expect(resolveHostUpdateKind(desktopHostAt("0.18.1-matchy.9", "0.18.1-matchy.10"))).toBe(
-    "desktopApp",
+  expect(resolveHostUpdate(desktopHost)).toEqual(desktopUpdate("0.18.1-matchy.3"));
+  expect(resolveHostUpdate(desktopHostAt("0.18.1-matchy.3", stable("0.18.1-matchy.3")))).toBeNull();
+  expect(resolveHostUpdate(desktopHostAt("0.18.1-matchy.9", stable("0.18.1-matchy.10")))).toEqual(
+    desktopUpdate("0.18.1-matchy.10"),
   );
-  expect(resolveHostUpdateKind(desktopHostAt("0.18.2-matchy.1", "0.18.1-matchy.3"))).toBeNull();
-  expect(resolveHostUpdateKind({ ...desktopHost, latestDesktopVersion: null })).toBeNull();
+  expect(resolveHostUpdate(desktopHostAt("0.18.2-matchy.1", stable("0.18.1-matchy.3")))).toBeNull();
+  expect(resolveHostUpdate(desktopHostAt("0.18.1-matchy.2", stable(null)))).toBeNull();
+  expect(resolveHostUpdate(desktopHostAt("0.18.1-matchy.2", null))).toBeNull();
+});
+
+test("a desktop app is compared with the release of its own channel", () => {
+  const releases = { stable: "0.18.1-matchy.10", beta: "0.18.1-matchy.11" };
+  const at = (version: string, channel?: string) =>
+    resolveHostUpdate(desktopHostAt(version, releases, channel));
+  expect(at("0.18.1-matchy.10", "beta")).toEqual(desktopUpdate("0.18.1-matchy.11"));
+  expect(at("0.18.1-matchy.9", "beta")).toEqual(desktopUpdate("0.18.1-matchy.11"));
+  expect(at("0.18.1-matchy.11", "beta")).toBeNull();
+  expect(at("0.18.1-matchy.10", "stable")).toBeNull();
+  expect(at("0.18.1-matchy.9", "stable")).toEqual(desktopUpdate("0.18.1-matchy.10"));
+  // An app or daemon from before the channel was reported, or a channel this app does not know.
+  expect(at("0.18.1-matchy.10")).toBeNull();
+  expect(at("0.18.1-matchy.9")).toEqual(desktopUpdate("0.18.1-matchy.10"));
+  expect(at("0.18.1-matchy.10", "nightly")).toBeNull();
+  expect(
+    resolveHostUpdate(desktopHostAt("0.18.1-matchy.9", { ...releases, beta: null }, "beta")),
+  ).toBeNull();
 });
 
 test("a desktop host is not offered without the flag, offline, or when it is this app's own daemon", () => {
   const upstreamDesktop = { version: "0.18.1", desktopManaged: true, features: {} };
+  expect(resolveHostUpdate({ ...desktopHost, serverInfo: upstreamDesktop })).toBeNull();
   expect(
-    resolveHostUpdateKind({
-      ...desktopHost,
-      serverInfo: upstreamDesktop,
-      latestDesktopVersion: "0.18.1-matchy.3",
-    }),
+    resolveHostUpdate({ ...desktopHost, serverInfo: { version: "0.18.1", desktopManaged: true } }),
   ).toBeNull();
-  expect(resolveHostUpdateKind({ ...desktopHost, status: "offline" })).toBeNull();
-  expect(resolveHostUpdateKind({ ...desktopHost, isLocalDaemon: true })).toBeNull();
-  expect(resolveHostUpdateKind({ ...desktopHost, serverInfo: null })).toBeNull();
+  expect(resolveHostUpdate({ ...desktopHost, status: "offline" })).toBeNull();
+  expect(resolveHostUpdate({ ...desktopHost, isLocalDaemon: true })).toBeNull();
+  expect(resolveHostUpdate({ ...desktopHost, serverInfo: null })).toBeNull();
 });
 
 test("an npm host is still compared with the npm release only", () => {
@@ -57,10 +80,12 @@ test("an npm host is still compared with the npm release only", () => {
     ...desktopHost,
     serverInfo: { version: "0.17.6", features: { daemonSelfUpdate: true } },
   };
-  expect(resolveHostUpdateKind(npmHost)).toBe("daemon");
-  expect(resolveHostUpdateKind({ ...npmHost, latestDesktopVersion: null })).toBe("daemon");
-  expect(resolveHostUpdateKind({ ...npmHost, isLocalDaemon: true })).toBe("daemon");
-  expect(resolveHostUpdateKind({ ...npmHost, latestDaemonVersion: "0.17.6" })).toBeNull();
+  const daemonUpdate = { kind: "daemon", latest: "0.18.1" };
+  expect(resolveHostUpdate(npmHost)).toEqual(daemonUpdate);
+  expect(resolveHostUpdate({ ...npmHost, desktopReleases: null })).toEqual(daemonUpdate);
+  expect(resolveHostUpdate({ ...npmHost, isLocalDaemon: true })).toEqual(daemonUpdate);
+  expect(resolveHostUpdate({ ...npmHost, latestDaemonVersion: "0.17.6" })).toBeNull();
+  expect(resolveHostUpdate({ ...npmHost, latestDaemonVersion: null })).toBeNull();
 });
 
 test("only connected hosts that support self-update qualify", () => {
