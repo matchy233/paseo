@@ -603,9 +603,7 @@ test.describe("Workspace archive undo", () => {
             seen.updatingToast = true;
           }
           const composerVisible = Array.from(
-            document.querySelectorAll(
-              'textarea[aria-label="Message agent..."], [role="textbox"][aria-label="Message agent..."]',
-            ),
+            document.querySelectorAll('[data-composer-input][aria-label="Message agent..."]'),
           ).some(isVisible);
           if (seen.firstRevealedTabsCount === -1 && composerVisible) {
             seen.firstRevealedTabsCount = Array.from(

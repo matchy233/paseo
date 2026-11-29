@@ -1,3 +1,4 @@
+import { expectComposerText } from "../support/helpers/composer";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { gateNextAgentMessage } from "../support/helpers/agent-message-gate";
@@ -8,7 +9,7 @@ import { seedMockAgentWorkspace, openAgentRoute } from "../support/helpers/mock-
 import { openChangesPanel, openChangesTreePanel } from "../support/helpers/workspace-tabs";
 
 function visibleComposer(page: Page) {
-  return page.locator("textarea[data-composer-input]").filter({ visible: true }).first();
+  return page.locator("[data-composer-input]").filter({ visible: true }).first();
 }
 
 for (const width of [1400, 390]) {
@@ -50,7 +51,7 @@ for (const width of [1400, 390]) {
         ).toHaveCount(0);
       await expect(attachment).toContainText("changed file.ts");
       await expect(attachment).toContainText(relativePath);
-      await expect(agentComposer).toHaveValue("Preserve this thought");
+      await expectComposerText(agentComposer, "Preserve this thought");
       if (width >= 600) await expect(agentComposer).toBeFocused();
       else await expect(agentComposer).toBeEditable();
     } finally {
