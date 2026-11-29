@@ -326,6 +326,38 @@ const SourceSchema = z.object({
     });
   });
 
+  it("keeps a provider switch marker's handoff mode and accepts markers without one", () => {
+    const marker = {
+      type: "provider_switch",
+      fromProvider: "claude",
+      toProvider: "claude-tesla",
+      fromModel: null,
+      toModel: null,
+      fromSessionId: "claude-sess-1",
+      toSessionId: "claude-sess-1",
+      context: { includedItems: 0, truncated: false, charCount: 0, budgetChars: 0 },
+    };
+    const stream = (item: Record<string, unknown>) => ({
+      type: "session",
+      message: {
+        type: "agent_stream",
+        payload: {
+          agentId: "agent-1",
+          event: { type: "timeline", provider: "claude-tesla", item },
+          timestamp: "2026-11-29T00:00:00.000Z",
+        },
+      },
+    });
+
+    const native = stream({ ...marker, handoffMode: "native_resume" });
+    expect(validateWSOutboundMessage(native)).toEqual({ success: true, data: native });
+    const legacy = stream(marker);
+    expect(validateWSOutboundMessage(legacy)).toEqual({ success: true, data: legacy });
+    expect(validateWSOutboundMessage(stream({ ...marker, handoffMode: "copy" })).success).toBe(
+      false,
+    );
+  });
+
   it("emits runtime imports with .js extensions", async () => {
     const generated = await readFile(generatedWSOutboundPath, "utf8");
     expect(generated).toContain('from "./ws-outbound-schema-metadata.js"');
