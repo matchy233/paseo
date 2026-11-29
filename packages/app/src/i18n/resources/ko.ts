@@ -482,6 +482,12 @@ export const ko: TranslationResources = {
       reasonTailWindow: "창 범위를 벗어난 이전 기록",
       reasonCharBudget: "문자 수 제한",
     },
+    // FORK(model-switch-divider)
+    modelSwitch: {
+      transition: "{{from}} → {{to}}",
+      accessibilityLabel: "모델이 {{from}}에서 {{to}}(으)로 변경됨",
+      defaultModel: "기본 모델",
+    },
     compaction: {
       loading: "압축하는 중...",
       auto: "컨텍스트가 자동으로 압축되었습니다",

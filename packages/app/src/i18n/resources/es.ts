@@ -486,6 +486,12 @@ export const es: TranslationResources = {
       reasonTailWindow: "historial anterior fuera de la ventana",
       reasonCharBudget: "límite de caracteres",
     },
+    // FORK(model-switch-divider)
+    modelSwitch: {
+      transition: "{{from}} → {{to}}",
+      accessibilityLabel: "Modelo cambiado de {{from}} a {{to}}",
+      defaultModel: "Modelo predeterminado",
+    },
     compaction: {
       loading: "Compactando...",
       auto: "Contexto compactado automáticamente",
