@@ -23,9 +23,11 @@ export interface DesktopAppUpdateResponderClient {
     features?: { desktopAppUpdate?: boolean };
   } | null;
   registerDesktopAppUpdater(): {
+    ready: Promise<unknown>;
     subscribe(observer: {
       snapshot(): void;
       update(message: SessionOutboundMessage): void;
+      error?(): void;
     }): () => void;
     release(): Promise<void>;
   };
@@ -38,6 +40,7 @@ export interface DesktopAppUpdateResponderClient {
 export interface DesktopAppUpdateResponderDeps {
   isDesktopApp(): boolean;
   readLocalDaemonServerId(): Promise<string>;
+  sleep(ms: number): Promise<void>;
   readReleaseChannel(): Promise<DesktopReleaseChannel>;
   check(input: {
     releaseChannel: DesktopReleaseChannel;
@@ -49,6 +52,7 @@ export interface DesktopAppUpdateResponderDeps {
 const defaultDeps: DesktopAppUpdateResponderDeps = {
   isDesktopApp: shouldShowDesktopUpdateSection,
   readLocalDaemonServerId: async () => (await getDesktopDaemonStatus()).serverId,
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   readReleaseChannel: async () => (await loadDesktopSettings()).releaseChannel,
   check: checkDesktopAppUpdate,
   install: installDesktopAppUpdate,
@@ -138,6 +142,27 @@ function createUpdateHandler(
   };
 }
 
+async function retryRegistration(
+  registerOnce: () => Promise<boolean>,
+  isCurrent: () => boolean,
+  sleep: DesktopAppUpdateResponderDeps["sleep"],
+): Promise<void> {
+  for (let remaining = 3; remaining > 0 && isCurrent(); remaining--) {
+    try {
+      if (await registerOnce()) return;
+    } catch (error) {
+      if (remaining === 1 && isCurrent()) {
+        console.warn("Could not register desktop app updater", error);
+      }
+    }
+    if (remaining > 1 && isCurrent()) await sleep(500);
+  }
+}
+
+interface RegistrationAttempt {
+  release?: () => void;
+}
+
 export function mountDesktopAppUpdateResponder(
   client: DesktopAppUpdateResponderClient,
   overrides?: Partial<DesktopAppUpdateResponderDeps>,
@@ -145,44 +170,83 @@ export function mountDesktopAppUpdateResponder(
   const deps = { ...defaultDeps, ...overrides };
   if (!deps.isDesktopApp()) return () => {};
 
-  let disposed = false;
-  let registering = false;
+  let connected = false;
+  let registering: RegistrationAttempt | undefined;
   let unregister: (() => void) | undefined;
   const update = createUpdateHandler(client, deps);
-  const register = async () => {
-    if (disposed || unregister || registering) return;
+
+  const registerOnce = async (attempt: RegistrationAttempt, serverId: string) => {
+    const localServerId = await deps.readLocalDaemonServerId();
+    if (registering !== attempt) return true;
+    if (!localServerId) return false;
+    if (localServerId !== serverId) return true;
+
+    const registration = client.registerDesktopAppUpdater();
+    let unsubscribe: (() => void) | undefined;
+    const release = () => {
+      unsubscribe?.();
+      void registration
+        .release()
+        .catch((error) => console.warn("Could not release desktop app updater", error));
+    };
+    attempt.release = release;
+    try {
+      unsubscribe = registration.subscribe({
+        snapshot: () => {},
+        update,
+        error: () => {
+          if (unregister !== release) return;
+          unregister = undefined;
+          release();
+          startRegistration();
+        },
+      });
+      await registration.ready;
+      if (registering === attempt) {
+        unregister = release;
+        registering = undefined;
+      }
+    } catch (error) {
+      if (registering === attempt) release();
+      throw error;
+    } finally {
+      attempt.release = undefined;
+    }
+    return true;
+  };
+
+  const startRegistration = () => {
+    if (!connected || unregister || registering) return;
     const info = client.getLastServerInfoMessage();
     // COMPAT(desktopAppUpdate): added after v0.18.1-matchy.3, remove gate after 2027-05-28.
     if (info?.features?.desktopAppUpdate !== true) return;
 
-    registering = true;
-    try {
-      const localServerId = await deps.readLocalDaemonServerId();
-      if (disposed || localServerId !== info.serverId) return;
-
-      const registration = client.registerDesktopAppUpdater();
-      const unsubscribe = registration.subscribe({ snapshot: () => {}, update });
-      unregister = () => {
-        unsubscribe();
-        void registration
-          .release()
-          .catch((error) => console.warn("Could not release desktop app updater", error));
-      };
-    } finally {
-      registering = false;
-    }
+    const attempt: RegistrationAttempt = {};
+    registering = attempt;
+    const isCurrent = () => registering === attempt;
+    void retryRegistration(() => registerOnce(attempt, info.serverId), isCurrent, deps.sleep)
+      .catch((error) => console.warn("Could not retry desktop app updater registration", error))
+      .finally(() => {
+        if (isCurrent()) registering = undefined;
+      });
   };
 
+  const cancelRegistration = () => {
+    const attempt = registering;
+    registering = undefined;
+    attempt?.release?.();
+  };
   const stop = client.subscribeConnectionStatus(({ status }) => {
-    if (status === "connected") {
-      void register().catch((error) =>
-        console.warn("Could not register desktop app updater", error),
-      );
-    }
+    const nextConnected = status === "connected";
+    if (connected === nextConnected) return;
+    connected = nextConnected;
+    if (connected) startRegistration();
+    else cancelRegistration();
   });
   return () => {
-    disposed = true;
     stop();
+    connected = false;
+    cancelRegistration();
     unregister?.();
   };
 }
