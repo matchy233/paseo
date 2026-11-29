@@ -3,6 +3,7 @@ import lt from "semver/functions/lt.js";
 import valid from "semver/functions/valid.js";
 import { isVersionMismatch } from "@/desktop/updates/desktop-updates";
 import type { LocalDaemonServerIdState } from "@/hooks/use-is-local-daemon";
+import type { DesktopReleases } from "@/hosts/latest-desktop-release";
 import type { HostRuntimeConnectionStatus } from "@/runtime/host-runtime";
 import type { DaemonServerInfo } from "@/stores/session-store";
 import type { HostProfile } from "@/types/host-connection";
@@ -25,41 +26,60 @@ export function resolveLocalDaemon(
 }
 
 // COMPAT(desktopAppUpdate): added after v0.18.1-matchy.3, remove gate after 2027-05-28.
-export function canUpdateDesktopApp(
-  status: HostRuntimeConnectionStatus,
-  serverInfo: UpdateInfo | null | undefined,
-): boolean {
+function canUpdateDesktopApp(status: HostRuntimeConnectionStatus, serverInfo: UpdateInfo): boolean {
   return (
     status === "online" &&
-    serverInfo?.desktopManaged === true &&
+    serverInfo.desktopManaged === true &&
     serverInfo.features?.desktopAppUpdate === true
   );
 }
 
-// This app's own daemon is excluded: asking it to update would close this app before the other hosts finish.
-export function resolveHostUpdateKind(input: {
+export interface HostUpdate {
+  kind: HostUpdateKind;
+  latest: string;
+}
+
+interface HostUpdateInput {
   status: HostRuntimeConnectionStatus;
-  serverInfo: Pick<DaemonServerInfo, "desktopManaged" | "features" | "version"> | null | undefined;
+  serverInfo:
+    | Pick<DaemonServerInfo, "desktopManaged" | "features" | "version" | "desktopAppReleaseChannel">
+    | null
+    | undefined;
   isLocalDaemon: boolean;
   latestDaemonVersion: string | null;
-  latestDesktopVersion: string | null;
-}): HostUpdateKind | null {
-  const { status, serverInfo } = input;
-  const version = serverInfo?.version ?? null;
-  if (
-    !input.isLocalDaemon &&
-    canUpdateDesktopApp(status, serverInfo) &&
-    isDaemonBehind(version, input.latestDesktopVersion)
-  ) {
-    return "desktopApp";
-  }
-  if (
-    canBatchUpdateDaemon(status, serverInfo) &&
-    isDaemonBehind(version, input.latestDaemonVersion)
-  ) {
-    return "daemon";
-  }
-  return null;
+  desktopReleases: DesktopReleases | null;
+}
+
+// The channel is a plain string on the wire; an app or daemon from before it, or a channel this
+// app does not know, is compared with Stable.
+function desktopReleaseForChannel(
+  releases: DesktopReleases,
+  channel: string | undefined,
+): string | null {
+  return channel === "beta" ? releases.beta : releases.stable;
+}
+
+// This app's own daemon is excluded: asking it to update would close this app before the other hosts finish.
+function resolveDesktopAppUpdate(input: HostUpdateInput): HostUpdate | null {
+  const { serverInfo, desktopReleases } = input;
+  if (!serverInfo || input.isLocalDaemon || desktopReleases === null) return null;
+  if (!canUpdateDesktopApp(input.status, serverInfo)) return null;
+  const latest = desktopReleaseForChannel(desktopReleases, serverInfo.desktopAppReleaseChannel);
+  return latest !== null && isDaemonBehind(serverInfo.version, latest)
+    ? { kind: "desktopApp", latest }
+    : null;
+}
+
+function resolveDaemonUpdate(input: HostUpdateInput): HostUpdate | null {
+  const { serverInfo, latestDaemonVersion: latest } = input;
+  if (!serverInfo || !canBatchUpdateDaemon(input.status, serverInfo)) return null;
+  return latest !== null && isDaemonBehind(serverInfo.version, latest)
+    ? { kind: "daemon", latest }
+    : null;
+}
+
+export function resolveHostUpdate(input: HostUpdateInput): HostUpdate | null {
+  return resolveDesktopAppUpdate(input) ?? resolveDaemonUpdate(input);
 }
 
 export function canBatchUpdateDaemon(
