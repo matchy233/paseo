@@ -4431,6 +4431,9 @@ export const ServerInfoStatusPayloadSchema = z
     // The release channel of the Paseo Desktop app registered to update this host. Absent when no
     // app is registered, when the app predates the field, or when the daemon does.
     desktopAppReleaseChannel: z.string().optional(), // "stable" | "beta"
+    // npm package spec (package name or tarball URL) this daemon's self-update installs from.
+    // Optional so older clients still parse server_info; absent on daemons that predate it.
+    daemonUpdateSource: z.string().optional(),
     capabilities: ServerCapabilitiesFromUnknownSchema.optional(),
     // COMPAT(providersSnapshot): added in v0.1.48, remove gating when all clients use snapshot
     features: z
