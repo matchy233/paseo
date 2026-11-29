@@ -25,6 +25,7 @@ function setupUpdate(overrides?: Partial<DesktopAppUpdateResponderDeps>) {
   const deps: DesktopAppUpdateResponderDeps = {
     isDesktopApp: () => true,
     readLocalDaemonServerId: async () => "local-daemon",
+    sleep: async () => {},
     readReleaseChannel: async () => "beta",
     check: async (input) => {
       calls.push(input);
@@ -45,6 +46,7 @@ type ServerInfo = NonNullable<
 
 function setupClient(
   info: ServerInfo = { serverId: "local-daemon", features: { desktopAppUpdate: true } },
+  ready: () => Promise<unknown> = async () => {},
 ) {
   type Registration = ReturnType<DesktopAppUpdateResponderClient["registerDesktopAppUpdater"]>;
   type Response = Parameters<
@@ -68,6 +70,7 @@ function setupClient(
     registerDesktopAppUpdater: () => {
       calls.push("register");
       return {
+        ready: ready(),
         subscribe: (nextObserver) => {
           observer = nextObserver;
           return () => {
@@ -89,6 +92,8 @@ function setupClient(
     client,
     responses,
     connected: () => onStatus?.({ status: "connected" }),
+    disconnected: () => onStatus?.({ status: "disconnected" }),
+    registrationError: () => observer?.error?.(),
     execute: (requestId: string) =>
       observer?.update({ type: "desktop.app_updater.execute.request", requestId }),
   };
@@ -158,6 +163,176 @@ describe("runDesktopAppUpdate", () => {
 });
 
 describe("mountDesktopAppUpdateResponder", () => {
+  it.each([
+    { name: "an empty identity", firstLookup: async () => "" },
+    {
+      name: "a failed identity lookup",
+      firstLookup: async () => {
+        throw new Error("Status unavailable");
+      },
+    },
+  ])("retries after $name while the same connection stays open", async ({ firstLookup }) => {
+    const fake = setupClient();
+    const retry = Promise.withResolvers<void>();
+    const sleeping = Promise.withResolvers<void>();
+    const lookedUpAgain = Promise.withResolvers<void>();
+    let lookups = 0;
+    const unmount = mountDesktopAppUpdateResponder(fake.client, {
+      isDesktopApp: () => true,
+      readLocalDaemonServerId: async () => {
+        if (++lookups === 1) return firstLookup();
+        lookedUpAgain.resolve();
+        return "local-daemon";
+      },
+      sleep: () => {
+        sleeping.resolve();
+        return retry.promise;
+      },
+    });
+    fake.connected();
+    await sleeping.promise;
+    fake.connected();
+    expect(lookups).toBe(1);
+    retry.resolve();
+    await lookedUpAgain.promise;
+    await Promise.resolve();
+    expect(fake.calls).toEqual(["register"]);
+    unmount();
+  });
+
+  it("releases a rejected registration and tries again on the same connection", async () => {
+    const acknowledged = Promise.withResolvers<void>();
+    const first = Promise.withResolvers<void>();
+    const sleeping = Promise.withResolvers<void>();
+    const retry = Promise.withResolvers<void>();
+    let attempts = 0;
+    const fake = setupClient(undefined, () => {
+      if (++attempts === 1) return first.promise;
+      acknowledged.resolve();
+      return Promise.resolve();
+    });
+    const unmount = mountDesktopAppUpdateResponder(fake.client, {
+      isDesktopApp: () => true,
+      readLocalDaemonServerId: async () => "local-daemon",
+      sleep: () => {
+        sleeping.resolve();
+        return retry.promise;
+      },
+    });
+    fake.connected();
+    await Promise.resolve();
+    first.reject(new Error("Registration unavailable"));
+    await sleeping.promise;
+    expect(fake.calls).toEqual(["register", "unsubscribe", "release"]);
+    retry.resolve();
+    await acknowledged.promise;
+    await Promise.resolve();
+    unmount();
+    expect(fake.calls).toEqual([
+      "register",
+      "unsubscribe",
+      "release",
+      "register",
+      "stop",
+      "unsubscribe",
+      "release",
+    ]);
+  });
+
+  it("stops after three failed lookups and can try again on a new connection", async () => {
+    const fake = setupClient();
+    const exhausted = Promise.withResolvers<void>();
+    const reconnected = Promise.withResolvers<void>();
+    let lookups = 0;
+    const sleeps: number[] = [];
+    const unmount = mountDesktopAppUpdateResponder(fake.client, {
+      isDesktopApp: () => true,
+      readLocalDaemonServerId: async () => {
+        lookups++;
+        if (lookups === 3) exhausted.resolve();
+        if (lookups <= 3) return "";
+        reconnected.resolve();
+        return "local-daemon";
+      },
+      sleep: async (ms) => {
+        sleeps.push(ms);
+      },
+    });
+    fake.connected();
+    await exhausted.promise;
+    await Promise.resolve();
+    expect(lookups).toBe(3);
+    expect(sleeps).toEqual([500, 500]);
+    expect(fake.calls).toEqual([]);
+    fake.disconnected();
+    fake.connected();
+    await reconnected.promise;
+    await Promise.resolve();
+    expect(fake.calls).toEqual(["register"]);
+    unmount();
+  });
+
+  it("replaces a confirmed registration when reconnect restoration fails", async () => {
+    const fake = setupClient();
+    const lookup = Promise.resolve("local-daemon");
+    const unmount = mountDesktopAppUpdateResponder(fake.client, {
+      isDesktopApp: () => true,
+      readLocalDaemonServerId: () => lookup,
+    });
+    fake.connected();
+    await lookup;
+    await Promise.resolve();
+    fake.disconnected();
+    fake.connected();
+    fake.registrationError();
+    await lookup;
+    expect(fake.calls).toEqual(["register", "unsubscribe", "release", "register"]);
+    unmount();
+  });
+
+  it("releases an unacknowledged registration on unmount", async () => {
+    const acknowledgement = Promise.withResolvers<void>();
+    const fake = setupClient(undefined, () => acknowledgement.promise);
+    const lookup = Promise.resolve("local-daemon");
+    const unmount = mountDesktopAppUpdateResponder(fake.client, {
+      isDesktopApp: () => true,
+      readLocalDaemonServerId: () => lookup,
+    });
+    fake.connected();
+    await lookup;
+    unmount();
+    acknowledgement.resolve();
+    await acknowledgement.promise;
+    expect(fake.calls).toEqual(["register", "stop", "unsubscribe", "release"]);
+  });
+
+  it.each(["disconnect", "unmount"] as const)("stops a pending retry on %s", async (event) => {
+    const fake = setupClient();
+    const sleeping = Promise.withResolvers<void>();
+    const retry = Promise.withResolvers<void>();
+    let lookups = 0;
+    const unmount = mountDesktopAppUpdateResponder(fake.client, {
+      isDesktopApp: () => true,
+      readLocalDaemonServerId: async () => {
+        lookups++;
+        return "";
+      },
+      sleep: () => {
+        sleeping.resolve();
+        return retry.promise;
+      },
+    });
+    fake.connected();
+    await sleeping.promise;
+    const cancel = event === "disconnect" ? fake.disconnected : unmount;
+    cancel();
+    retry.resolve();
+    await retry.promise;
+    expect(lookups).toBe(1);
+    if (event === "disconnect") unmount();
+    expect(fake.calls).toEqual(["stop"]);
+  });
+
   it.each([
     {
       name: "outside the desktop app",
