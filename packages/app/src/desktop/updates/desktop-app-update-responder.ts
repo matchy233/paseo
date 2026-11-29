@@ -253,28 +253,85 @@ interface RegistrationAttempt {
   release?: () => void;
 }
 
-export function mountDesktopAppUpdateResponder(
-  client: DesktopAppUpdateResponderClient,
-  overrides?: Partial<DesktopAppUpdateResponderDeps>,
-): () => void {
-  const deps = { ...defaultDeps, ...overrides };
-  if (!deps.isDesktopApp()) return () => {};
+class UpdaterRegistration {
+  private connected = false;
+  private registering: RegistrationAttempt | undefined;
+  private unregister: (() => void) | undefined;
+  private registeredChannel: DesktopReleaseChannel | undefined;
+  private readonly update: (message: SessionOutboundMessage) => void;
 
-  let connected = false;
-  let registering: RegistrationAttempt | undefined;
-  let unregister: (() => void) | undefined;
-  let registeredChannel: DesktopReleaseChannel | undefined;
-  const update = createUpdateHandler(client, deps);
+  constructor(
+    private readonly client: DesktopAppUpdateResponderClient,
+    private readonly deps: DesktopAppUpdateResponderDeps,
+  ) {
+    this.update = createUpdateHandler(client, deps);
+  }
 
-  const registerOnce = async (attempt: RegistrationAttempt, serverId: string) => {
-    const localServerId = await deps.readLocalDaemonServerId();
-    if (registering !== attempt) return true;
+  setConnected(status: string): void {
+    const nextConnected = status === "connected";
+    if (this.connected === nextConnected) return;
+    this.connected = nextConnected;
+    if (nextConnected) this.start();
+    else this.cancel();
+  }
+
+  followSavedChannel(channel: DesktopReleaseChannel): void {
+    if (this.registering) this.cancel();
+    else if (this.unregister && channel !== this.registeredChannel) {
+      this.unregister();
+      this.unregister = undefined;
+    } else return;
+    this.start();
+  }
+
+  dispose(): void {
+    this.connected = false;
+    this.cancel();
+    this.unregister?.();
+  }
+
+  private start(): void {
+    if (!this.connected || this.unregister || this.registering) return;
+    const info = this.client.getLastServerInfoMessage();
+    // COMPAT(desktopAppUpdate): added after v0.18.1-matchy.3, remove gate after 2027-05-28.
+    if (info?.features?.desktopAppUpdate !== true) return;
+
+    const attempt: RegistrationAttempt = {};
+    this.registering = attempt;
+    const isCurrent = () => this.registering === attempt;
+    void retryRegistration(
+      () => this.registerOnce(attempt, info.serverId),
+      isCurrent,
+      this.deps.sleep,
+    )
+      .catch((error) => console.warn("Could not retry desktop app updater registration", error))
+      .finally(() => {
+        if (isCurrent()) this.registering = undefined;
+      });
+  }
+
+  private cancel(): void {
+    const attempt = this.registering;
+    this.registering = undefined;
+    attempt?.release?.();
+  }
+
+  private async registerOnce(attempt: RegistrationAttempt, serverId: string): Promise<boolean> {
+    const localServerId = await this.deps.readLocalDaemonServerId();
+    if (this.registering !== attempt) return true;
     if (!localServerId) return false;
     if (localServerId !== serverId) return true;
-    const releaseChannel = await readRegistrationChannel(deps);
-    if (registering !== attempt) return true;
+    const releaseChannel = await readRegistrationChannel(this.deps);
+    if (this.registering !== attempt) return true;
+    await this.register(attempt, releaseChannel);
+    return true;
+  }
 
-    const registration = client.registerDesktopAppUpdater({ releaseChannel });
+  private async register(
+    attempt: RegistrationAttempt,
+    releaseChannel: DesktopReleaseChannel | undefined,
+  ): Promise<void> {
+    const registration = this.client.registerDesktopAppUpdater({ releaseChannel });
     let unsubscribe: (() => void) | undefined;
     const release = () => {
       unsubscribe?.();
@@ -286,70 +343,46 @@ export function mountDesktopAppUpdateResponder(
     try {
       unsubscribe = registration.subscribe({
         snapshot: () => {},
-        update,
-        error: () => {
-          if (unregister !== release) return;
-          unregister = undefined;
-          release();
-          startRegistration();
-        },
+        update: this.update,
+        error: () => this.replaceLost(release),
       });
       await registration.ready;
-      if (registering === attempt) {
-        unregister = release;
-        registeredChannel = releaseChannel;
-        registering = undefined;
+      if (this.registering === attempt) {
+        this.unregister = release;
+        this.registeredChannel = releaseChannel;
+        this.registering = undefined;
       }
     } catch (error) {
-      if (registering === attempt) release();
+      if (this.registering === attempt) release();
       throw error;
     } finally {
       attempt.release = undefined;
     }
-    return true;
-  };
+  }
 
-  const startRegistration = () => {
-    if (!connected || unregister || registering) return;
-    const info = client.getLastServerInfoMessage();
-    // COMPAT(desktopAppUpdate): added after v0.18.1-matchy.3, remove gate after 2027-05-28.
-    if (info?.features?.desktopAppUpdate !== true) return;
+  private replaceLost(release: () => void): void {
+    if (this.unregister !== release) return;
+    this.unregister = undefined;
+    release();
+    this.start();
+  }
+}
 
-    const attempt: RegistrationAttempt = {};
-    registering = attempt;
-    const isCurrent = () => registering === attempt;
-    void retryRegistration(() => registerOnce(attempt, info.serverId), isCurrent, deps.sleep)
-      .catch((error) => console.warn("Could not retry desktop app updater registration", error))
-      .finally(() => {
-        if (isCurrent()) registering = undefined;
-      });
-  };
+export function mountDesktopAppUpdateResponder(
+  client: DesktopAppUpdateResponderClient,
+  overrides?: Partial<DesktopAppUpdateResponderDeps>,
+): () => void {
+  const deps = { ...defaultDeps, ...overrides };
+  if (!deps.isDesktopApp()) return () => {};
 
-  const cancelRegistration = () => {
-    const attempt = registering;
-    registering = undefined;
-    attempt?.release?.();
-  };
-  const stop = client.subscribeConnectionStatus(({ status }) => {
-    const nextConnected = status === "connected";
-    if (connected === nextConnected) return;
-    connected = nextConnected;
-    if (connected) startRegistration();
-    else cancelRegistration();
-  });
-  const stopFollowingChannel = deps.subscribeSavedReleaseChannel((channel) => {
-    if (registering) cancelRegistration();
-    else if (unregister && channel !== registeredChannel) {
-      unregister();
-      unregister = undefined;
-    } else return;
-    startRegistration();
-  });
+  const registration = new UpdaterRegistration(client, deps);
+  const stop = client.subscribeConnectionStatus(({ status }) => registration.setConnected(status));
+  const stopFollowingChannel = deps.subscribeSavedReleaseChannel((channel) =>
+    registration.followSavedChannel(channel),
+  );
   return () => {
     stop();
     stopFollowingChannel();
-    connected = false;
-    cancelRegistration();
-    unregister?.();
+    registration.dispose();
   };
 }
