@@ -406,6 +406,7 @@ export interface DaemonServerInfo {
   passwordManagedByEnv?: boolean;
   localCredentialAuth?: boolean;
   permissions?: ServerInfoStatusPayload["permissions"];
+  desktopAppReleaseChannel?: string;
   capabilities?: ServerCapabilities;
   features?: ServerInfoStatusPayload["features"];
 }
@@ -429,6 +430,9 @@ export function toDaemonServerInfo(serverInfo: ServerInfoStatusPayload): DaemonS
       ? { localCredentialAuth: serverInfo.localCredentialAuth }
       : {}),
     ...(serverInfo.permissions ? { permissions: serverInfo.permissions } : {}),
+    ...(serverInfo.desktopAppReleaseChannel !== undefined
+      ? { desktopAppReleaseChannel: serverInfo.desktopAppReleaseChannel }
+      : {}),
     ...(serverInfo.capabilities ? { capabilities: serverInfo.capabilities } : {}),
     ...(serverInfo.features ? { features: serverInfo.features } : {}),
   };
@@ -987,6 +991,7 @@ function isSessionServerInfoUnchanged(input: {
   nextPasswordManagedByEnv: boolean | undefined;
   nextLocalCredentialAuth: boolean | undefined;
   nextPermissions: ServerInfoStatusPayload["permissions"] | undefined;
+  nextDesktopAppReleaseChannel: string | undefined;
   nextCapabilities: ServerCapabilities | undefined;
   nextFeatures: ServerInfoStatusPayload["features"] | undefined;
   nextServerId: string;
@@ -1004,6 +1009,7 @@ function isSessionServerInfoUnchanged(input: {
     prevVersion === input.nextVersion &&
     prevMachineKind === input.nextMachineKind &&
     currentServerInfo.desktopManaged === input.nextDesktopManaged &&
+    currentServerInfo.desktopAppReleaseChannel === input.nextDesktopAppReleaseChannel &&
     areServerInfoAuthFieldsEqual(currentServerInfo, input) &&
     areServerCapabilitiesEqual(currentServerInfo.capabilities, input.nextCapabilities) &&
     areServerInfoFeaturesEqual(currentServerInfo.features, input.nextFeatures)
@@ -1148,6 +1154,7 @@ export const useSessionStore = create<SessionStore>()(
           const nextPasswordManagedByEnv = info.passwordManagedByEnv;
           const nextLocalCredentialAuth = info.localCredentialAuth;
           const nextPermissions = info.permissions;
+          const nextDesktopAppReleaseChannel = info.desktopAppReleaseChannel;
           const nextCapabilities = info.capabilities;
           const nextFeatures = info.features;
 
@@ -1162,6 +1169,7 @@ export const useSessionStore = create<SessionStore>()(
               nextPasswordManagedByEnv,
               nextLocalCredentialAuth,
               nextPermissions,
+              nextDesktopAppReleaseChannel,
               nextCapabilities,
               nextFeatures,
               nextServerId: info.serverId,
@@ -1194,6 +1202,9 @@ export const useSessionStore = create<SessionStore>()(
                     ? { localCredentialAuth: nextLocalCredentialAuth }
                     : {}),
                   ...(nextPermissions ? { permissions: nextPermissions } : {}),
+                  ...(nextDesktopAppReleaseChannel !== undefined
+                    ? { desktopAppReleaseChannel: nextDesktopAppReleaseChannel }
+                    : {}),
                   ...(nextCapabilities ? { capabilities: nextCapabilities } : {}),
                   ...(nextFeatures ? { features: nextFeatures } : {}),
                 },
