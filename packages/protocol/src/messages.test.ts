@@ -502,6 +502,11 @@ describe("desktop app update messages", () => {
     { type: "daemon.desktop_app.update.request", requestId: "update-1" },
     { type: "desktop.app_updater.register.request", requestId: "register-1" },
     {
+      type: "desktop.app_updater.register.request",
+      requestId: "register-1",
+      releaseChannel: "beta",
+    },
+    {
       type: "desktop.app_updater.execute.response",
       payload: {
         requestId: "execute-1",
@@ -557,6 +562,20 @@ describe("desktop app update messages", () => {
       });
 
       expect(parsed?.features).toEqual(features);
+    },
+  );
+
+  test.each(["beta", "stable", "nightly"])(
+    "parses server_info with desktop app release channel %s",
+    (desktopAppReleaseChannel) => {
+      const parsed = parseServerInfoStatusPayload({
+        status: "server_info",
+        serverId: "srv-1",
+        desktopManaged: true,
+        desktopAppReleaseChannel,
+      });
+
+      expect(parsed?.desktopAppReleaseChannel).toBe(desktopAppReleaseChannel);
     },
   );
 });
