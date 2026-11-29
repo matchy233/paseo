@@ -6,6 +6,7 @@ import {
   fillComposerDraft,
   enterComposerFullscreen,
   exitComposerFullscreen,
+  readComposerDraftSelection,
   selectComposerDraftRange,
 } from "../support/helpers/composer";
 import { openAgentRoute, seedMockAgentWorkspace } from "../support/helpers/mock-agent";
@@ -60,11 +61,6 @@ test("Enter sends email formats intact and still completes file mentions", async
   }
 });
 
-function isCursorBeforeTail(element: Element): boolean {
-  const input = element as HTMLTextAreaElement;
-  return input.selectionStart === input.selectionEnd && input.selectionStart < 23;
-}
-
 test.describe("touch mobile fullscreen mention keys", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
@@ -85,7 +81,12 @@ test.describe("touch mobile fullscreen mention keys", () => {
       await expect(fileSuggestions(page)).not.toBeVisible();
       await selectComposerDraftRange(page, draft.length, draft.length);
       await composerLocator(page).press("ArrowUp");
-      await expect.poll(() => composerLocator(page).evaluate(isCursorBeforeTail)).toBe(true);
+      await expect
+        .poll(async () => {
+          const [start, end] = await readComposerDraftSelection(composerLocator(page));
+          return start === end && start < "First line\nSecond line\n".length;
+        })
+        .toBe(true);
       await selectComposerDraftRange(page, draft.length, draft.length);
       await composerLocator(page).press("Enter");
       await expectComposerDraft(page, `${draft}\n`);
