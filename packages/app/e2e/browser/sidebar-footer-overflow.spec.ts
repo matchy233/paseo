@@ -11,6 +11,7 @@ import {
   expectFooterOverflowActions,
   footerOverflowMenu,
   openFooterOverflow,
+  routeNewerDaemonRelease,
   seedDockedSidebarWidth,
   watchFooterClipping,
 } from "../support/helpers/sidebar-footer-overflow";
@@ -57,6 +58,7 @@ test.describe("Sidebar footer on a touch screen", () => {
   test("a narrow docked sidebar moves the actions it can't fit behind a caret", async ({
     page,
   }) => {
+    await routeNewerDaemonRelease(page);
     await seedDockedSidebarWidth(page, MIN_SIDEBAR_WIDTH);
     await watchFooterClipping(page);
     await gotoAppShell(page);
@@ -65,7 +67,12 @@ test.describe("Sidebar footer on a touch screen", () => {
 
     await test.step("Help opens as a page of the overflow menu", async () => {
       await openFooterOverflow(page);
-      await expectFooterOverflowActions(page, ["Usage", "Schedules", "Update all hosts", "Help and support"]);
+      await expectFooterOverflowActions(page, [
+        "Usage",
+        "Schedules",
+        "Update 1 host",
+        "Help and support",
+      ]);
       await chooseFooterOverflowAction(page, "Help and support");
       await expect(page.getByRole("menuitem", { name: "What's new" })).toBeVisible();
       await expect(page.getByTestId("sidebar-help-menu")).toHaveCount(0);
@@ -94,6 +101,7 @@ test.describe("Sidebar footer on a touch screen", () => {
   });
 
   test("a wide sidebar keeps all seven actions inline", async ({ page }) => {
+    await routeNewerDaemonRelease(page);
     await seedDockedSidebarWidth(page, 340);
     await gotoAppShell(page);
     await expectFooterLine(page, { testIDs: ALL_INLINE, controlSize: TOUCH_CONTROL });
@@ -105,6 +113,7 @@ test.describe("More sheet on a phone narrower than the footer line", () => {
   test.use({ viewport: { width: 220, height: 800 }, hasTouch: true });
 
   test("the More sheet reaches every footer action inside the viewport", async ({ page }) => {
+    await routeNewerDaemonRelease(page);
     await gotoAppShell(page);
     await openCompactSidebar(page);
     await openPhoneMoreSheet(page);
@@ -114,7 +123,7 @@ test.describe("More sheet on a phone narrower than the footer line", () => {
       "Schedules",
       "Add project",
       "Hosts",
-      "Update all hosts",
+      "Update 1 host",
       "Help and support",
     ]);
     await expectFooterMenusInsideViewport(page);
@@ -170,6 +179,7 @@ async function expectInsideViewportWidth(page: Page, rows: Locator): Promise<voi
 test("host updates require confirmation and show a dismissible host-specific failure", async ({
   page,
 }) => {
+  await routeNewerDaemonRelease(page);
   const failure = "The daemon could not install the package.";
   const pendingReply = Promise.withResolvers<{ route: WebSocketRoute; requestId: string }>();
   await page.routeWebSocket(daemonWsRoutePattern(), (browser) => {
