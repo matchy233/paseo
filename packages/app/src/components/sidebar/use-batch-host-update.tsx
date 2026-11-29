@@ -7,8 +7,8 @@ import { Button } from "@/components/ui/button";
 import { getIsElectron } from "@/constants/platform";
 import {
   canBatchUpdateDaemon,
-  type HostUpdateKind,
-  resolveHostUpdateKind,
+  type HostUpdate,
+  resolveHostUpdate,
   resolveLocalDaemon,
   updateSelectedDaemons,
 } from "@/hosts/batch-daemon-update";
@@ -21,7 +21,7 @@ import {
   startHostUpdateProgress,
 } from "@/hosts/host-update-progress";
 import { useLatestDaemonRelease } from "@/hosts/latest-daemon-release";
-import { useLatestDesktopRelease } from "@/hosts/latest-desktop-release";
+import { useLatestDesktopReleases } from "@/hosts/latest-desktop-release";
 import { useLocalDaemonServerIdState } from "@/hooks/use-is-local-daemon";
 import {
   type PendingAppUpdate,
@@ -41,7 +41,7 @@ import { HostUpdateProgress } from "./host-update-progress";
 import { useSidebarAppToast } from "./sidebar-toast-region";
 
 type Translate = ReturnType<typeof useTranslation>["t"];
-type HostTarget = HostProfile & { version: string; kind: HostUpdateKind };
+type HostTarget = HostProfile & HostUpdate & { version: string };
 
 function describeAction(t: Translate, appUpdate: PendingAppUpdate | null, hostCount: number) {
   if (appUpdate === null) return t("sidebar.hostUpdate.action", { count: hostCount });
@@ -49,39 +49,36 @@ function describeAction(t: Translate, appUpdate: PendingAppUpdate | null, hostCo
   return t("sidebar.hostUpdate.appAndHostsAction", { count: hostCount });
 }
 
-function describeHostSection(
-  t: Translate,
-  hosts: readonly HostTarget[],
-  confirmMessage: string,
-  latestVersion: string | null,
-) {
-  if (hosts.length === 0) return [];
+function describeHostSection(t: Translate, hosts: readonly HostTarget[]) {
+  const [{ kind, latest }] = hosts;
+  const confirmMessage =
+    kind === "daemon"
+      ? t("sidebar.hostUpdate.confirmMessage", { version: latest })
+      : t("sidebar.hostUpdate.desktopConfirmMessage", { version: latest });
   return [
     confirmMessage,
     ...hosts.map(({ label, version }) =>
-      t("sidebar.hostUpdate.hostVersion", { host: label, current: version, latest: latestVersion }),
+      t("sidebar.hostUpdate.hostVersion", { host: label, current: version, latest }),
     ),
   ];
+}
+
+// Desktop apps on different release channels update to different versions, one section each.
+function groupByTarget(hosts: readonly HostTarget[]): HostTarget[][] {
+  const groups = new Map<string, HostTarget[]>();
+  for (const host of hosts) {
+    const key = `${host.kind}:${host.latest}`;
+    groups.set(key, [...(groups.get(key) ?? []), host]);
+  }
+  return [...groups.values()];
 }
 
 function describePlan(
   t: Translate,
   hosts: readonly HostTarget[],
-  latest: { daemon: string | null; desktop: string | null },
   appUpdate: PendingAppUpdate | null,
 ) {
-  const daemonLines = describeHostSection(
-    t,
-    hosts.filter(({ kind }) => kind === "daemon"),
-    t("sidebar.hostUpdate.confirmMessage", { version: latest.daemon }),
-    latest.daemon,
-  );
-  const desktopLines = describeHostSection(
-    t,
-    hosts.filter(({ kind }) => kind === "desktopApp"),
-    t("sidebar.hostUpdate.desktopConfirmMessage", { version: latest.desktop }),
-    latest.desktop,
-  );
+  const hostSections = groupByTarget(hosts).map((group) => describeHostSection(t, group));
   const appLines =
     appUpdate === null
       ? []
@@ -92,7 +89,7 @@ function describePlan(
           }),
           t("sidebar.hostUpdate.appRestartNote"),
         ];
-  return [daemonLines, desktopLines, appLines]
+  return [...hostSections, appLines]
     .filter((lines) => lines.length > 0)
     .map((lines) => lines.join("\n"))
     .join("\n\n");
@@ -100,23 +97,19 @@ function describePlan(
 
 function toUpdateTarget(
   host: HostProfile,
-  input: Parameters<typeof resolveHostUpdateKind>[0],
+  input: Parameters<typeof resolveHostUpdate>[0],
 ): HostTarget[] {
-  const kind = resolveHostUpdateKind(input);
+  const update = resolveHostUpdate(input);
   const version = input.serverInfo?.version ?? null;
-  return kind !== null && version !== null ? [{ ...host, version, kind }] : [];
+  return update !== null && version !== null ? [{ ...host, ...update, version }] : [];
 }
 
-function useOutdatedHosts(): {
-  targets: HostTarget[];
-  latestDaemonVersion: string | null;
-  latestDesktopVersion: string | null;
-} {
+function useOutdatedHosts(): HostTarget[] {
   const hosts = useHosts();
   const ids = useMemo(() => hosts.map(({ serverId }) => serverId), [hosts]);
   const statuses = useHostRuntimeConnectionStatuses(ids);
   const latestDaemonVersion = useLatestDaemonRelease();
-  const latestDesktopVersion = useLatestDesktopRelease();
+  const desktopReleases = useLatestDesktopReleases();
   // Until the local server id is known, this app's own host could pass as a remote desktop host.
   const localDaemon = resolveLocalDaemon(useLocalDaemonServerIdState(), getIsElectron());
   const localResolved = localDaemon.known;
@@ -135,7 +128,7 @@ function useOutdatedHosts(): {
           serverInfo: serverInfos[index],
           isLocalDaemon: host.serverId === localServerId,
           latestDaemonVersion,
-          latestDesktopVersion: localResolved ? latestDesktopVersion : null,
+          desktopReleases: localResolved ? desktopReleases : null,
         }),
       ),
     [
@@ -145,10 +138,10 @@ function useOutdatedHosts(): {
       localResolved,
       localServerId,
       latestDaemonVersion,
-      latestDesktopVersion,
+      desktopReleases,
     ],
   );
-  return { targets, latestDaemonVersion, latestDesktopVersion };
+  return targets;
 }
 
 function requireOnlineClient(t: Translate, serverId: string) {
@@ -231,7 +224,7 @@ async function updateOneTarget(t: Translate, host: HostTarget) {
 export function useBatchHostUpdate() {
   const { t } = useTranslation();
   const toast = useSidebarAppToast();
-  const { targets, latestDaemonVersion, latestDesktopVersion } = useOutdatedHosts();
+  const targets = useOutdatedHosts();
   const appUpdater = useDesktopAppUpdater();
   const appUpdate = resolvePendingAppUpdate(appUpdater.status, appUpdater.availableUpdate);
   // Chosen when the run starts: a remote host that goes offline to install drops out of targets.
@@ -299,12 +292,7 @@ export function useBatchHostUpdate() {
     try {
       const confirmed = await confirmDialog({
         title: actionLabel,
-        message: describePlan(
-          t,
-          targets,
-          { daemon: latestDaemonVersion, desktop: latestDesktopVersion },
-          appUpdate,
-        ),
+        message: describePlan(t, targets, appUpdate),
         confirmLabel: actionLabel,
         cancelLabel: t("common.actions.cancel"),
       });
