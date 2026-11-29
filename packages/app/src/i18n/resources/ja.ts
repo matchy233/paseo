@@ -475,6 +475,12 @@ export const ja: TranslationResources = {
       reasonTailWindow: "ウィンドウ外の古い履歴",
       reasonCharBudget: "文字数上限",
     },
+    // FORK(model-switch-divider)
+    modelSwitch: {
+      transition: "{{from}} → {{to}}",
+      accessibilityLabel: "モデルを {{from}} から {{to}} に変更しました",
+      defaultModel: "デフォルトモデル",
+    },
     compaction: {
       loading: "コンテキストを圧縮中...",
       auto: "コンテキストが自動的に圧縮されました",
