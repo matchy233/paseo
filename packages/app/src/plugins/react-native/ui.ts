@@ -28,6 +28,7 @@ export { ProjectIcon } from "./project-icon";
 export { Action, Combobox, Select, Toggle } from "./composer-controls";
 export { Modal } from "./modal";
 export { ScrollView, FlatList } from "./scroll-view";
+export { DraggableList, DraggableListHandle } from "./draggable-list";
 export { TextInput } from "./text-input";
 export { copyText } from "./clipboard";
 export { useToast } from "./toast";
