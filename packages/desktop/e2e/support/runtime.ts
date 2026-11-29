@@ -441,13 +441,13 @@ export async function expectPendingUpdateCheckResult(page: Page, version: string
       new RegExp(`Update found: ${escapeRegex(normalizedVersion)}\\. Downloading\\.\\.\\.`),
     ),
   ).toBeVisible();
-  await expect(page.getByText(`Ready to install: ${normalizedVersion}`)).toHaveCount(0);
+  await expect(page.getByText(`Update ready: ${normalizedVersion}`)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Update" })).toBeDisabled();
 }
 
 export async function expectReadyUpdateCheckResult(page: Page, version: string): Promise<void> {
   const normalizedVersion = `v${version.replace(/^v/i, "")}`;
-  await expect(page.getByText(`Ready to install: ${normalizedVersion}`)).toBeVisible({
+  await expect(page.getByText(`Update ready: ${normalizedVersion}`)).toBeVisible({
     timeout: 15_000,
   });
   await expect(page.getByRole("button", { name: `Update to ${normalizedVersion}` })).toBeEnabled();
