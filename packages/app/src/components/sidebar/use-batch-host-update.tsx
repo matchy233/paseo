@@ -202,7 +202,8 @@ export function useBatchHostUpdate() {
   const { targets, latestDaemonVersion, latestDesktopVersion } = useOutdatedHosts();
   const appUpdater = useDesktopAppUpdater();
   const appUpdate = resolvePendingAppUpdate(appUpdater.status, appUpdater.availableUpdate);
-  const [pending, setPending] = useState(false);
+  // Chosen when the run starts: a remote host that goes offline to install drops out of targets.
+  const [pendingLabel, setPendingLabel] = useState<string | null>(null);
   const pendingRef = useRef(false);
   const dismissFailure = useRef<(() => void) | null>(null);
   const handleDismissFailure = useCallback(() => dismissFailure.current?.(), []);
@@ -256,7 +257,9 @@ export function useBatchHostUpdate() {
   async function updateAll() {
     if (pendingRef.current || (targets.length === 0 && appUpdate === null)) return;
     pendingRef.current = true;
-    setPending(true);
+    setPendingLabel(
+      targets.length === 0 ? t("sidebar.hostUpdate.appPending") : t("sidebar.hostUpdate.pending"),
+    );
 
     try {
       const confirmed = await confirmDialog({
@@ -279,16 +282,15 @@ export function useBatchHostUpdate() {
       toast.error(t("settings.host.daemon.update.dialogFailedMessage"));
     } finally {
       pendingRef.current = false;
-      setPending(false);
+      setPendingLabel(null);
     }
   }
 
-  const pendingLabel =
-    targets.length === 0 ? t("sidebar.hostUpdate.appPending") : t("sidebar.hostUpdate.pending");
+  const pending = pendingLabel !== null;
   return {
     visible: pending || targets.length > 0 || appUpdate !== null,
     pending,
-    label: pending ? pendingLabel : actionLabel,
+    label: pendingLabel ?? actionLabel,
     onPress: () => void updateAll(),
   };
 }
