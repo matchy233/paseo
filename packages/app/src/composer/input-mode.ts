@@ -26,6 +26,8 @@ export interface ComposerInputModePresentation {
   runsClientCommands: boolean;
   /** Argv is read character by character, so it gets the terminal's own font. */
   isMonospace: boolean;
+  /** Chat renders Markdown while typing; argv stays literal so `#`, `-` and `*` are never restyled. */
+  rendersMarkdown: boolean;
   /** i18n key for the text input's accessible name. */
   accessibilityLabelKey: string;
 }
@@ -39,6 +41,7 @@ const PRESENTATION_BY_MODE: Record<ComposerInputMode, ComposerInputModePresentat
     showUsage: true,
     runsClientCommands: true,
     isMonospace: false,
+    rendersMarkdown: true,
     accessibilityLabelKey: "composer.input.accessibilityLabel",
   },
   message: {
@@ -49,6 +52,7 @@ const PRESENTATION_BY_MODE: Record<ComposerInputMode, ComposerInputModePresentat
     showUsage: false,
     runsClientCommands: false,
     isMonospace: false,
+    rendersMarkdown: false,
     accessibilityLabelKey: "composer.input.accessibilityLabel",
   },
   terminal: {
@@ -59,6 +63,7 @@ const PRESENTATION_BY_MODE: Record<ComposerInputMode, ComposerInputModePresentat
     showUsage: false,
     runsClientCommands: true,
     isMonospace: true,
+    rendersMarkdown: false,
     accessibilityLabelKey: "composer.input.terminalAccessibilityLabel",
   },
 };
