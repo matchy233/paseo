@@ -53,3 +53,29 @@ test("a beta shows only to installs on the Beta channel", () => {
     parseForkReleases(response, { includePrereleases: true }).map(({ version }) => version),
   ).toEqual(["0.18.1-matchy.3", "0.18.1-matchy.2"]);
 });
+
+test("lists releases newest published first, whatever order GitHub returns them in", () => {
+  const response = [
+    {
+      tag_name: "v0.18.1-matchy.3",
+      published_at: "2026-11-28T22:31:03Z",
+      prerelease: false,
+      body: "",
+    },
+    {
+      tag_name: "v0.18.1-matchy.2",
+      published_at: "2026-11-28T19:29:27Z",
+      prerelease: false,
+      body: "",
+    },
+    {
+      tag_name: "v0.18.1-matchy.4",
+      published_at: "2026-11-29T00:33:23Z",
+      prerelease: true,
+      body: "",
+    },
+  ];
+  expect(
+    parseForkReleases(response, { includePrereleases: true }).map(({ version }) => version),
+  ).toEqual(["0.18.1-matchy.4", "0.18.1-matchy.3", "0.18.1-matchy.2"]);
+});
