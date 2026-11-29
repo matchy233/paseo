@@ -296,7 +296,10 @@ function recordClientRequest(
 }
 
 /** Gates the shared E2E daemon, or the daemon on `port` for a spec that runs its own. */
-export async function installDaemonWebSocketGate(page: Page, options: { port?: number } = {}) {
+export async function installDaemonWebSocketGate(
+  page: Page,
+  options: { port?: number; mapServerMessage?: (message: string | Buffer) => string | Buffer } = {},
+) {
   let acceptingConnections = true;
   let reconnectWithFreshClient = false;
   let suppressAgentStream = false;
@@ -505,8 +508,9 @@ export async function installDaemonWebSocketGate(page: Page, options: { port?: n
       }
     });
 
-    server.onMessage((message) => {
+    server.onMessage((received) => {
       if (!acceptingConnections) return;
+      const message = options.mapServerMessage?.(received) ?? received;
       const serverMessage = readSessionMessage(message);
       const fileMessage = serverMessage as ServerMessage | null;
       observeFileMessage(fileMessage);
