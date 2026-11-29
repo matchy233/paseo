@@ -225,28 +225,31 @@ function toQueryState(query: {
   return { data: query.data, error: query.error, isFetching: query.isFetching };
 }
 
-/** Usage reports for one host, as shown on its settings page. */
-export function useHostUsage(serverId: string): { view: UsageView; refresh: () => void } {
+/** Usage reports for one host. A null host leaves the query idle. */
+export function useHostUsage(serverId: string | null): { view: UsageView; refresh: () => void } {
+  const hostKey = serverId ?? "";
   const setting = useUsageSetting(serverId);
   const queryClient = useQueryClient();
-  const isConnected = useHostRuntimeIsConnected(serverId);
-  const isSupported = useSessionStore((state) => supportsUsage(state.sessions[serverId]));
+  const isConnected = useHostRuntimeIsConnected(hostKey);
+  const isSupported = useSessionStore((state) => supportsUsage(state.sessions[hostKey]));
   const query = useFetchQuery({
-    queryKey: usageReportsQueryKey(serverId),
-    queryFn: () => listReports(queryClient, serverId),
+    queryKey: usageReportsQueryKey(hostKey),
+    queryFn: serverId ? () => listReports(queryClient, serverId) : skipToken,
     enabled: isConnected && isSupported && setting.enabled,
     dataShape: "value",
     staleTimeMs: REPORTS_STALE_TIME_MS,
   });
   useLiveUsageReports(serverId, isConnected && isSupported && setting.enabled);
   const mutation = useMutation({
-    mutationKey: [...usageReportsQueryKey(serverId), "refresh"],
+    mutationKey: [...usageReportsQueryKey(hostKey), "refresh"],
     mutationFn: (hostId: string) => refreshReports(queryClient, hostId),
   });
   const { mutate, variables } = mutation;
-  const refresh = useCallback(() => mutate(serverId), [mutate, serverId]);
+  const refresh = useCallback(() => {
+    if (serverId) mutate(serverId);
+  }, [mutate, serverId]);
   const { t } = useTranslation();
-  const hostLabel = useHosts().find((host) => host.serverId === serverId)?.label ?? serverId;
+  const hostLabel = useHosts().find((host) => host.serverId === serverId)?.label ?? hostKey;
   const view = resolveUsageView(
     {
       hostLabel,
