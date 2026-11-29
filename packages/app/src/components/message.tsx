@@ -60,18 +60,19 @@ import type {
 import type { AgentAttachment } from "@getpaseo/protocol/messages";
 import ArrowRightLeft from "lucide-react-native/icons/arrow-right-left";
 import Check from "lucide-react-native/icons/check";
-import CheckSquare from "lucide-react-native/icons/square-check-big";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import CircleDot from "lucide-react-native/icons/circle-dot";
+import XCircle from "lucide-react-native/icons/circle-x";
 import Copy from "lucide-react-native/icons/copy";
+import Cpu from "lucide-react-native/icons/cpu";
 import FileSymlink from "lucide-react-native/icons/file-symlink";
 import Info from "lucide-react-native/icons/info";
 import MicVocal from "lucide-react-native/icons/mic-vocal";
 import Plus from "lucide-react-native/icons/plus";
 import Scissors from "lucide-react-native/icons/scissors";
+import CheckSquare from "lucide-react-native/icons/square-check-big";
 import TriangleAlertIcon from "lucide-react-native/icons/triangle-alert";
-import XCircle from "lucide-react-native/icons/circle-x";
 import type { ComponentType, ReactNode } from "react";
 import * as React from "react";
 import {
@@ -99,6 +100,7 @@ import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { capAssistantMessageForRender, getUtf8ByteLength } from "./assistant-message-render-limit";
 import { getTurnDurationLabel } from "./assistant-turn-footer-label";
 import { getCompactionMarkerLabel } from "./message-compaction-label";
+import { getModelSwitchLabel } from "./message-model-switch-label";
 import { PlanCard } from "./plan-card";
 import { ToolCallDetailsContent } from "./tool-call-details";
 import { useToolCallSheet } from "./tool-call-sheet";
@@ -1576,6 +1578,70 @@ export const ProviderSwitchMarker = memo(function ProviderSwitchMarker({
           ) : null}
         </View>
       ) : null}
+    </View>
+  );
+});
+
+// FORK(model-switch-divider)
+const StyledModelSwitchIcon = withUnistyles(Cpu, (theme) => ({
+  color: theme.colors.foregroundMuted,
+}));
+
+const modelSwitchStylesheet = StyleSheet.create((theme) => ({
+  label: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexShrink: 1,
+    minWidth: 0,
+    maxWidth: "85%",
+    gap: theme.spacing[1.5],
+  },
+}));
+
+export interface ModelSwitchMarkerProps {
+  serverId?: string | null;
+  provider: AgentProvider;
+  fromModel?: string | null;
+  toModel?: string | null;
+  fromThinkingOptionId?: string | null;
+  toThinkingOptionId?: string | null;
+}
+
+export const ModelSwitchMarker = memo(function ModelSwitchMarker({
+  serverId = null,
+  provider,
+  fromModel,
+  toModel,
+  fromThinkingOptionId,
+  toThinkingOptionId,
+}: ModelSwitchMarkerProps) {
+  const { entries: providerEntries } = useProvidersSnapshot(serverId);
+  const models = providerEntries?.find((entry) => entry.provider === provider)?.models;
+  const { title, accessibilityLabel } = getModelSwitchLabel({
+    fromModel,
+    toModel,
+    fromThinkingOptionId,
+    toThinkingOptionId,
+    models,
+  });
+
+  return (
+    <View
+      style={providerSwitchStylesheet.wrapper}
+      accessible
+      accessibilityLabel={accessibilityLabel}
+      testID="model-switch-marker"
+    >
+      <View style={providerSwitchStylesheet.row}>
+        <View style={providerSwitchStylesheet.line} />
+        <View style={modelSwitchStylesheet.label}>
+          <StyledModelSwitchIcon size={12} />
+          <Text style={providerSwitchStylesheet.triggerText} numberOfLines={1} ellipsizeMode="tail">
+            {title}
+          </Text>
+        </View>
+        <View style={providerSwitchStylesheet.line} />
+      </View>
     </View>
   );
 });

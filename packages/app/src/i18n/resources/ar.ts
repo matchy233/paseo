@@ -460,6 +460,12 @@ export const ar: TranslationResources = {
       reasonTailWindow: "سجل أقدم خارج النطاق",
       reasonCharBudget: "حد الأحرف",
     },
+    // FORK(model-switch-divider)
+    modelSwitch: {
+      transition: "{{from}} → {{to}}",
+      accessibilityLabel: "تم تغيير النموذج من {{from}} إلى {{to}}",
+      defaultModel: "النموذج الافتراضي",
+    },
     compaction: {
       loading: "الضغط...",
       auto: "يتم ضغط السياق تلقائيًا",
