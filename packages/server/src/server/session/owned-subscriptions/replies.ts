@@ -33,6 +33,8 @@ const exceptions = {
   terminals_changed: ["subscribe_terminals_request"],
   "usage.list_reports.update": ["usage.list_reports.request"],
   "daemon.update.progress": ["daemon.update.request"],
+  // FORK(desktop-remote-update)
+  "daemon.desktop_app.update.progress": ["daemon.desktop_app.update.request"],
   // Transcription belongs to the explicitly retained voice operation, not a request ID.
   transcription_result: [],
   // This legacy requestId is a producer marker; checkout updates require event demand.
