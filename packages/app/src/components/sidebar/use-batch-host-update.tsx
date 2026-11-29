@@ -14,9 +14,11 @@ import {
 } from "@/hosts/batch-daemon-update";
 import { type DesktopAppUpdateRefusal, updateDesktopAppHost } from "@/hosts/desktop-app-update";
 import {
-  hostUpdateProgressStore,
+  clearHostUpdateProgress,
   resolveDaemonUpdateStage,
   resolveDesktopAppUpdateStage,
+  setHostUpdateStage,
+  startHostUpdateProgress,
 } from "@/hosts/host-update-progress";
 import { useLatestDaemonRelease } from "@/hosts/latest-daemon-release";
 import { useLatestDesktopRelease } from "@/hosts/latest-desktop-release";
@@ -166,7 +168,7 @@ function updateOneHost(t: Translate, { serverId }: { serverId: string }) {
   const unfollow = client.on("daemon.update.progress", (message) => {
     if (message.payload.requestId !== requestId) return;
     const stage = resolveDaemonUpdateStage(message.payload.phase);
-    if (stage !== null) hostUpdateProgressStore.set(serverId, stage);
+    if (stage !== null) setHostUpdateStage(serverId, stage);
   });
   return updateConnectedDaemon(serverId, client, requestId).finally(unfollow);
 }
@@ -206,7 +208,7 @@ function updateOneDesktopApp(t: Translate, { serverId }: { serverId: string }) {
       client.on("daemon.desktop_app.update.progress", (message) => {
         if (message.payload.requestId !== requestId) return;
         const stage = resolveDesktopAppUpdateStage(message.payload);
-        if (stage !== null) hostUpdateProgressStore.set(serverId, stage);
+        if (stage !== null) setHostUpdateStage(serverId, stage);
         report(message.payload);
       }),
   });
@@ -218,10 +220,10 @@ async function updateOneTarget(t: Translate, host: HostTarget) {
       host.kind === "desktopApp"
         ? await updateOneDesktopApp(t, host)
         : await updateOneHost(t, host);
-    hostUpdateProgressStore.set(host.serverId, { kind: "done", version: result.workerVersion });
+    setHostUpdateStage(host.serverId, { kind: "done", version: result.workerVersion });
     return result;
   } catch (error) {
-    hostUpdateProgressStore.set(host.serverId, { kind: "failed" });
+    setHostUpdateStage(host.serverId, { kind: "failed" });
     throw error;
   }
 }
@@ -252,7 +254,7 @@ export function useBatchHostUpdate() {
   }
 
   async function updateHosts(appWaits: boolean): Promise<boolean> {
-    hostUpdateProgressStore.start(targets);
+    startHostUpdateProgress(targets);
     const dismissProgress = toast.show(
       <HostUpdateProgress title={t("sidebar.hostUpdate.pending")} />,
       { variant: "info", durationMs: null, testID: "sidebar-host-update-progress" },
@@ -261,7 +263,7 @@ export function useBatchHostUpdate() {
       updateOneTarget(t, host),
     ).finally(() => {
       dismissProgress();
-      hostUpdateProgressStore.clear();
+      clearHostUpdateProgress();
     });
     const updated = results.updated.map(({ label, version }) => `${label} (${version})`);
     const success = updated.length
