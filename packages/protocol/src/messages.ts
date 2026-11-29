@@ -942,6 +942,15 @@ export const AgentTimelineItemPayloadSchema: z.ZodType<AgentTimelineItem, unknow
       omittedReasons: z.array(z.string()).optional(),
     }),
   }),
+  // FORK(model-switch-divider)
+  z.object({
+    type: z.literal("model_switch"),
+    provider: AgentProviderSchema,
+    fromModel: z.string().nullable().optional(),
+    toModel: z.string().nullable().optional(),
+    fromThinkingOptionId: z.string().nullable().optional(),
+    toThinkingOptionId: z.string().nullable().optional(),
+  }),
 ]);
 
 export const AgentStreamEventPayloadSchema = z.discriminatedUnion("type", [
@@ -9322,6 +9331,8 @@ export const WSHelloMessageSchema = z.object({
       [CLIENT_CAPS.timelineNotifications]: z.boolean().optional(),
       [CLIENT_CAPS.pluginTimelineItems]: z.boolean().optional(),
       [CLIENT_CAPS.timelineProviderSwitches]: z.boolean().optional(),
+      // FORK(model-switch-divider)
+      [CLIENT_CAPS.timelineModelSwitches]: z.boolean().optional(),
       [CLIENT_CAPS.backgroundAgents]: z.boolean().optional(),
       [CLIENT_CAPS.browserHost]: BrowserAutomationHostCapabilitySchema.optional(),
       // COMPAT(frameCodecs): added in v0.20.0, keep optional while older clients omit frame codecs.
