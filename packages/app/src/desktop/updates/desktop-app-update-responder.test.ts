@@ -26,6 +26,9 @@ function download(percent: number): DesktopAppUpdateDownloadProgress {
   return { version: available.latestVersion, percent, transferred: 0, total: 0, bytesPerSecond: 0 };
 }
 
+// Registration awaits the identity lookup and the release channel; a macrotask outlasts both.
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 function record(calls: unknown[]) {
   return async (call: unknown) => {
     calls.push(call);
@@ -39,6 +42,7 @@ function setupUpdate(overrides?: Partial<DesktopAppUpdateResponderDeps>) {
     readLocalDaemonServerId: async () => "local-daemon",
     sleep: async () => {},
     readReleaseChannel: async () => "beta",
+    subscribeSavedReleaseChannel: () => () => {},
     check: async (input) => {
       calls.push(input);
       return available;
@@ -71,6 +75,7 @@ function setupClient(
   const responses: Response[] = [];
   const reports: Report[] = [];
   const calls: string[] = [];
+  const channels: (string | undefined)[] = [];
   let onStatus:
     | Parameters<DesktopAppUpdateResponderClient["subscribeConnectionStatus"]>[0]
     | undefined;
@@ -84,8 +89,9 @@ function setupClient(
       };
     },
     getLastServerInfoMessage: () => info,
-    registerDesktopAppUpdater: () => {
+    registerDesktopAppUpdater: (options) => {
       calls.push("register");
+      channels.push(options?.releaseChannel);
       return {
         ready: ready(),
         subscribe: (nextObserver) => {
@@ -109,6 +115,7 @@ function setupClient(
   };
   return {
     calls,
+    channels,
     client,
     reports,
     responses,
@@ -268,7 +275,7 @@ describe("mountDesktopAppUpdateResponder", () => {
     expect(lookups).toBe(1);
     retry.resolve();
     await lookedUpAgain.promise;
-    await Promise.resolve();
+    await settle();
     expect(fake.calls).toEqual(["register"]);
     unmount();
   });
@@ -340,7 +347,7 @@ describe("mountDesktopAppUpdateResponder", () => {
     fake.disconnected();
     fake.connected();
     await reconnected.promise;
-    await Promise.resolve();
+    await settle();
     expect(fake.calls).toEqual(["register"]);
     unmount();
   });
@@ -353,12 +360,11 @@ describe("mountDesktopAppUpdateResponder", () => {
       readLocalDaemonServerId: () => lookup,
     });
     fake.connected();
-    await lookup;
-    await Promise.resolve();
+    await settle();
     fake.disconnected();
     fake.connected();
     fake.registrationError();
-    await lookup;
+    await settle();
     expect(fake.calls).toEqual(["register", "unsubscribe", "release", "register"]);
     unmount();
   });
@@ -372,7 +378,7 @@ describe("mountDesktopAppUpdateResponder", () => {
       readLocalDaemonServerId: () => lookup,
     });
     fake.connected();
-    await lookup;
+    await settle();
     unmount();
     acknowledgement.resolve();
     await acknowledgement.promise;
@@ -458,7 +464,7 @@ describe("mountDesktopAppUpdateResponder", () => {
     fake.connected();
     expect(lookups).toBe(1);
     lookup.resolve("local-daemon");
-    await lookup.promise;
+    await settle();
     fake.connected();
     expect(lookups).toBe(1);
     expect(fake.calls).toEqual(["register"]);
@@ -506,7 +512,7 @@ describe("mountDesktopAppUpdateResponder", () => {
     });
     const unmount = mountDesktopAppUpdateResponder(fake.client, deps);
     fake.connected();
-    await lookup;
+    await settle();
 
     fake.execute("first");
     fake.execute("second");
@@ -530,5 +536,94 @@ describe("mountDesktopAppUpdateResponder", () => {
     );
     install.resolve(installed);
     unmount();
+  });
+});
+
+describe("mountDesktopAppUpdateResponder release channel", () => {
+  function mountOnChannel(
+    readReleaseChannel: DesktopAppUpdateResponderDeps["readReleaseChannel"],
+    ready?: () => Promise<unknown>,
+  ) {
+    const fake = setupClient(undefined, ready);
+    let save: ((channel: "stable" | "beta") => void) | undefined;
+    const unmount = mountDesktopAppUpdateResponder(fake.client, {
+      isDesktopApp: () => true,
+      readLocalDaemonServerId: async () => "local-daemon",
+      readReleaseChannel,
+      subscribeSavedReleaseChannel: (listener) => {
+        save = listener;
+        return () => {
+          save = undefined;
+        };
+      },
+    });
+    return { fake, unmount, save: (channel: "stable" | "beta") => save?.(channel) };
+  }
+
+  it("registers with the saved release channel", async () => {
+    const { fake, unmount } = mountOnChannel(async () => "beta");
+    fake.connected();
+    await settle();
+    expect(fake.channels).toEqual(["beta"]);
+    unmount();
+  });
+
+  it("registers without a channel when the settings cannot be read", async () => {
+    const { fake, unmount } = mountOnChannel(async () => {
+      throw new Error("Settings unavailable");
+    });
+    fake.connected();
+    await settle();
+    expect(fake.calls).toEqual(["register"]);
+    expect(fake.channels).toEqual([undefined]);
+    unmount();
+  });
+
+  it("re-registers when the saved channel changes and not when it stays", async () => {
+    let channel: "stable" | "beta" = "stable";
+    const { fake, save, unmount } = mountOnChannel(async () => channel);
+    fake.connected();
+    await settle();
+    save("stable");
+    await settle();
+    expect(fake.calls).toEqual(["register"]);
+
+    channel = "beta";
+    save("beta");
+    await settle();
+    expect(fake.calls).toEqual(["register", "unsubscribe", "release", "register"]);
+    expect(fake.channels).toEqual(["stable", "beta"]);
+    unmount();
+  });
+
+  it("restarts a registration that is still waiting when the channel is saved", async () => {
+    let channel: "stable" | "beta" = "stable";
+    const first = Promise.withResolvers<void>();
+    let attempts = 0;
+    const { fake, save, unmount } = mountOnChannel(
+      async () => channel,
+      () => (++attempts === 1 ? first.promise : Promise.resolve()),
+    );
+    fake.connected();
+    await settle();
+    channel = "beta";
+    save("beta");
+    first.resolve();
+    await settle();
+    expect(fake.calls).toEqual(["register", "unsubscribe", "release", "register"]);
+    expect(fake.channels).toEqual(["stable", "beta"]);
+    unmount();
+  });
+
+  it("ignores saves while disconnected and after unmount", async () => {
+    const { fake, save, unmount } = mountOnChannel(async () => "beta");
+    save("beta");
+    await settle();
+    fake.connected();
+    await settle();
+    unmount();
+    save("stable");
+    await settle();
+    expect(fake.calls).toEqual(["register", "stop", "unsubscribe", "release"]);
   });
 });
