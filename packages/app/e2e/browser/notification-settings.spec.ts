@@ -67,11 +67,9 @@ test.describe("Settings → Notifications and OS notification filtering", () => 
 
       await test.step("renders Settings → Notifications with expected out-of-the-box defaults", async () => {
         await expectDefaultNotificationSettings(page);
-        await expect(
-          page.getByText("Installed plugins appear here so you can mute them individually", {
-            exact: true,
-          }),
-        ).toBeVisible();
+        // The fork bundles the cost-usage plugin, so the plugin list is never empty.
+        await expect(page.getByTestId("notifications-plugins-empty")).toHaveCount(0);
+        await expect(page.getByTestId("notifications-plugin-switch-cost-usage")).toBeVisible();
       });
 
       await test.step("default preferences suppress finished turn notifications while delivering permission and error notifications", async () => {
