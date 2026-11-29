@@ -263,6 +263,7 @@ function buildAgentManagerSpies() {
     setAgentModel: vi.fn().mockResolvedValue(undefined),
     setAgentThinkingOption: vi.fn().mockResolvedValue(undefined),
     setAgentOptions: vi.fn().mockResolvedValue(undefined),
+    switchAgentProvider: vi.fn().mockResolvedValue({}),
     setLabels: vi.fn().mockResolvedValue(undefined),
     setTitle: vi.fn().mockResolvedValue(undefined),
     updateAgentMetadata: vi.fn().mockResolvedValue(undefined),
@@ -5925,6 +5926,120 @@ describe("update_agent MCP tool", () => {
     ).rejects.toThrow("unsupported feature");
 
     expect(spies.agentStorage.get).not.toHaveBeenCalled();
+    expect(spies.agentManager.updateAgentMetadata).not.toHaveBeenCalled();
+  });
+
+  async function updateAgentTool() {
+    const deps = createTestDeps();
+    const server = await createAgentMcpServer({
+      agentManager: deps.agentManager,
+      agentStorage: deps.agentStorage,
+      providerSnapshotManager: createOpenCodeManager().manager,
+      logger,
+    });
+    return { ...deps, tool: registeredTool(server, "update_agent") };
+  }
+
+  it("switches a live agent to another provider in place with the target settings", async () => {
+    const { tool, spies } = await updateAgentTool();
+    spies.agentManager.getAgent.mockReturnValue({ id: "agent-1", provider: "claude" });
+    const input = {
+      agentId: "agent-1",
+      name: "Renamed",
+      settings: {
+        provider: "codex",
+        model: "gpt-5.4",
+        modeId: "full-access",
+        thinkingOptionId: "high",
+        features: { fast_mode: true },
+      },
+    };
+    expect((await tool.inputSchema.safeParseAsync(input)).success).toBe(true);
+
+    const response = await tool.handler(input);
+
+    expect(spies.agentManager.switchAgentProvider).toHaveBeenCalledWith("agent-1", {
+      toProvider: "codex",
+      model: "gpt-5.4",
+      modeId: "full-access",
+      thinkingOptionId: "high",
+      providerOptions: { fast_mode: true },
+      messageId: expect.any(String),
+    });
+    expect(spies.agentManager.switchAgentProvider.mock.calls[0]![1]).not.toHaveProperty("prompt");
+    expect(spies.agentManager.setAgentMode).not.toHaveBeenCalled();
+    expect(spies.agentManager.setAgentModel).not.toHaveBeenCalled();
+    expect(spies.agentManager.setAgentThinkingOption).not.toHaveBeenCalled();
+    expect(spies.agentManager.setAgentOptions).not.toHaveBeenCalled();
+    expect(spies.agentManager.updateAgentMetadata).toHaveBeenCalledWith("agent-1", {
+      title: "Renamed",
+    });
+    expect(response.structuredContent).toEqual({ success: true });
+  });
+
+  it("switches a closed agent using provider/model shorthand", async () => {
+    const { tool, spies } = await updateAgentTool();
+    spies.agentManager.getAgent.mockReturnValue(null);
+    spies.agentStorage.get.mockResolvedValue({ id: "agent-1", provider: "claude" });
+
+    await tool.handler({ agentId: "agent-1", settings: { provider: "codex/gpt-5.4-mini" } });
+
+    expect(spies.agentManager.switchAgentProvider).toHaveBeenCalledWith(
+      "agent-1",
+      expect.objectContaining({ toProvider: "codex", model: "gpt-5.4-mini" }),
+    );
+  });
+
+  it("prefers an explicit model over the provider/model shorthand", async () => {
+    const { tool, spies } = await updateAgentTool();
+    spies.agentManager.getAgent.mockReturnValue({ id: "agent-1", provider: "claude" });
+
+    await tool.handler({
+      agentId: "agent-1",
+      settings: { provider: "codex/gpt-5.4-mini", model: "gpt-5.4" },
+    });
+
+    expect(spies.agentManager.switchAgentProvider).toHaveBeenCalledWith(
+      "agent-1",
+      expect.objectContaining({ toProvider: "codex", model: "gpt-5.4" }),
+    );
+  });
+
+  it("applies settings in place when the provider is unchanged", async () => {
+    const { tool, spies } = await updateAgentTool();
+    spies.agentManager.getAgent.mockReturnValue({ id: "agent-1", provider: "codex" });
+
+    await tool.handler({
+      agentId: "agent-1",
+      settings: { provider: "codex/gpt-5.4", thinkingOptionId: "high" },
+    });
+
+    expect(spies.agentManager.switchAgentProvider).not.toHaveBeenCalled();
+    expect(spies.agentManager.setAgentModel).toHaveBeenCalledWith("agent-1", "gpt-5.4");
+    expect(spies.agentManager.setAgentThinkingOption).toHaveBeenCalledWith("agent-1", "high");
+  });
+
+  it("rejects a malformed provider/model shorthand", async () => {
+    const { tool } = await updateAgentTool();
+
+    const parsed = await tool.inputSchema.safeParseAsync({
+      agentId: "agent-1",
+      settings: { provider: "codex/" },
+    });
+
+    expect(parsed.success).toBe(false);
+  });
+
+  it("does not update metadata when the provider switch fails", async () => {
+    const { tool, spies } = await updateAgentTool();
+    spies.agentManager.getAgent.mockReturnValue({ id: "agent-1", provider: "claude" });
+    spies.agentManager.switchAgentProvider.mockRejectedValue(
+      new Error("Cannot switch provider while agent agent-1 is running"),
+    );
+
+    await expect(
+      tool.handler({ agentId: "agent-1", name: "Nope", settings: { provider: "codex" } }),
+    ).rejects.toThrow("is running");
     expect(spies.agentManager.updateAgentMetadata).not.toHaveBeenCalled();
   });
 });
