@@ -1,3 +1,4 @@
+import { expectComposerText } from "../support/helpers/composer";
 import { seedMockAgentWorkspace, openAgentRoute } from "../support/helpers/mock-agent";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -462,7 +463,7 @@ test("retains populated Explorer chat and terminal attachments through appearanc
     await clickSettingsBackToWorkspace(page);
     await expect(paragraph).toHaveCSS("font-size", "20px");
     expect(await composerNode!.evaluate((node) => node.isConnected)).toBe(true);
-    await expect(composer).toHaveValue("Unsubmitted Explorer draft");
+    await expectComposerText(composer, "Unsubmitted Explorer draft");
     const previousColor = await paragraph.evaluate((node) => getComputedStyle(node).color);
     await cycleWorkspaceTheme(page);
     await expect
@@ -487,7 +488,7 @@ test("retains populated Explorer chat and terminal attachments through appearanc
     expect(attaches).toHaveLength(1);
     await explorer.getByTestId(`workspace-tab-agent_${workspace.agentId}`).click();
     expect(await composerNode!.evaluate((node) => node.isConnected)).toBe(true);
-    await expect(composer).toHaveValue("Unsubmitted Explorer draft");
+    await expectComposerText(composer, "Unsubmitted Explorer draft");
     await expect(paragraph).toHaveCSS("font-size", "20px");
   } finally {
     await workspace.cleanup();

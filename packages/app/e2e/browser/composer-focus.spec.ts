@@ -12,6 +12,7 @@ import {
   enterComposerFullscreen,
   exitComposerFullscreen,
   expectComposerDraft,
+  expectComposerMarkdown,
   expectComposerFocused,
   expectComposerFullscreenControls,
   expectComposerNotFocused,
@@ -165,20 +166,20 @@ test("submitting a message leaves the composer ready for the next message", asyn
       html: '<a href="https://example.com/issues/39150">this FR</a>',
       text: "this FR",
     });
-    await expectComposerDraft(
-      page,
+    await expectComposerMarkdown(
+      composerLocator(page),
       "Investigate: [this FR](https://example.com/issues/39150). Thanks",
     );
     await undoComposerEdit(page);
     await expectComposerDraft(page, "Investigate: replace this. Thanks");
     await redoComposerEdit(page);
-    await expectComposerDraft(
-      page,
+    await expectComposerMarkdown(
+      composerLocator(page),
       "Investigate: [this FR](https://example.com/issues/39150). Thanks",
     );
     await typeIntoFocusedComposer(page, " next");
-    await expectComposerDraft(
-      page,
+    await expectComposerMarkdown(
+      composerLocator(page),
       "Investigate: [this FR](https://example.com/issues/39150) next. Thanks",
     );
     await agent.client.waitForFinish(agent.agentId, 15_000);
@@ -190,8 +191,8 @@ test("submitting a message leaves the composer ready for the next message", asyn
       html: '<a href="https://example.com/offline">offline link</a>',
       text: "offline link",
     });
-    await expectComposerDraft(
-      page,
+    await expectComposerMarkdown(
+      composerLocator(page),
       "Investigate: [this FR](https://example.com/issues/39150) next[offline link](https://example.com/offline). Thanks",
     );
     await fillComposerDraft(page, "");
@@ -200,8 +201,8 @@ test("submitting a message leaves the composer ready for the next message", asyn
       html: '<table><thead><tr><th>Resource</th><th>Status</th></tr></thead><tbody><tr><td><a href="https://example.com/issue">Issue</a></td><td>closed</td></tr></tbody></table>',
       text: "Resource\tStatus\nIssue\tclosed",
     });
-    await expectComposerDraft(
-      page,
+    await expectComposerMarkdown(
+      composerLocator(page),
       "| Resource | Status |\n| --- | --- |\n| [Issue](https://example.com/issue) | closed |",
     );
     await fillComposerDraft(page, "");
@@ -210,9 +211,9 @@ test("submitting a message leaves the composer ready for the next message", asyn
       html: '<a href="https://example.com/">Issue</a><table></table>',
       text: "Issue",
     });
-    await expectComposerDraft(page, "[Issue](https://example.com/)");
+    await expectComposerMarkdown(composerLocator(page), "[Issue](https://example.com/)");
     await copyLatestTurnIntoComposer(page);
-    await expectComposerDraft(page, copiedTable);
+    await expectComposerMarkdown(composerLocator(page), copiedTable);
     await expectComposerFocused(page);
   } finally {
     await agent.cleanup();
