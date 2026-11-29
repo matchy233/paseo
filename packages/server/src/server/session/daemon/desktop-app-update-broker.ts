@@ -43,6 +43,7 @@ export interface DesktopAppUpdateRun {
 
 export interface DesktopAppUpdaterClient {
   id: string;
+  releaseChannel?: string;
   send(request: ExecuteRequest): void;
 }
 
@@ -67,13 +68,16 @@ function answeredRun(result: DesktopAppUpdateResult): DesktopAppUpdateRun {
 export class DesktopAppUpdateBroker {
   private readonly clients = new Set<DesktopAppUpdaterClient>();
   private readonly pending = new Map<string, PendingUpdate>();
+  private readonly registrationListeners = new Set<() => void>();
 
   constructor(private readonly createRequestId = () => `desktop_update_${randomUUID()}`) {}
 
   register(client: DesktopAppUpdaterClient): () => void {
     this.clients.add(client);
+    this.notifyRegistrationsChange();
     return () => {
       this.clients.delete(client);
+      this.notifyRegistrationsChange();
       for (const pending of this.pending.values()) {
         if (pending.client !== client) continue;
         // Installing quits the app, so a disconnect after its answer is how a run usually ends.
@@ -92,8 +96,17 @@ export class DesktopAppUpdateBroker {
     };
   }
 
+  onRegistrationsChange(listener: () => void): () => void {
+    this.registrationListeners.add(listener);
+    return () => this.registrationListeners.delete(listener);
+  }
+
+  releaseChannel(): string | undefined {
+    return this.target()?.releaseChannel;
+  }
+
   requestUpdate(): DesktopAppUpdateRun {
-    const client = Array.from(this.clients).at(-1);
+    const client = this.target();
     if (!client) {
       return answeredRun({ status: "no_desktop_client", targetVersion: null, error: null });
     }
@@ -131,6 +144,15 @@ export class DesktopAppUpdateBroker {
     if (!pending) return;
     this.publish(pending, { kind: "progress", report: { phase, percent, error } });
     if (error !== null) this.end(pending);
+  }
+
+  // The newest registration is the app an update goes to.
+  private target(): DesktopAppUpdaterClient | undefined {
+    return Array.from(this.clients).at(-1);
+  }
+
+  private notifyRegistrationsChange(): void {
+    for (const listener of this.registrationListeners) listener();
   }
 
   private find(requestId: string, clientIds: readonly string[]): PendingUpdate | undefined {
@@ -182,7 +204,11 @@ export function registerDesktopAppUpdater({
 }): void {
   let unregister: (() => void) | undefined;
   const owner = delivery.begin("desktop-app-updater", undefined, () => unregister?.());
-  unregister = broker.register({ id: owner.id, send: (message) => owner.emit(message) });
+  unregister = broker.register({
+    id: owner.id,
+    releaseChannel: request.releaseChannel,
+    send: (message) => owner.emit(message),
+  });
   emit({
     type: "desktop.app_updater.register.response",
     payload: { requestId: request.requestId, subscriptionId: owner.responseId },
