@@ -80,6 +80,7 @@ export function estimateStreamItemHeight({
       return 88;
     case "compaction":
     case "provider_switch":
+    case "model_switch": // FORK(model-switch-divider)
       return 72;
     default:
       return 120;
