@@ -11,6 +11,7 @@ import {
 } from "../support/helpers/agent-stream";
 import { gateNextAgentMessage } from "../support/helpers/agent-message-gate";
 import {
+  expectComposerText,
   attachImageFromMenu,
   expectComposerDraft,
   expectComposerEditable,
@@ -25,6 +26,7 @@ import {
   sendDraftToQueue,
   startRunningMockAgent,
   submitMessage,
+  type ComposerEditorElement,
 } from "../support/helpers/composer";
 import { openAgentRoute, seedMockAgentWorkspace } from "../support/helpers/mock-agent";
 import { seedWorkspace } from "../support/helpers/seed-client";
@@ -181,13 +183,15 @@ async function submitMessageWithImage(page: Page, prompt: string): Promise<Locat
       }>((resolve) => {
         requestAnimationFrame(() => {
           const rows = Array.from(document.querySelectorAll('[data-testid="user-message"]'));
-          const composerInput = composerElement as HTMLInputElement | HTMLTextAreaElement;
           resolve({
             rowPresent: rows.some((row) => row.textContent?.includes(submittedPrompt)),
             workingPresent: Boolean(
               document.querySelector('[data-testid="turn-working-indicator"]'),
             ),
-            composerValue: composerInput.value,
+            composerValue:
+              (composerElement as ComposerEditorElement).editor?.getText({
+                blockSeparator: "\n",
+              }) ?? null,
             attachmentPresent: Boolean(
               document.querySelector('[data-testid="composer-image-attachment-pill"]'),
             ),
@@ -208,7 +212,10 @@ async function submitMessageWithImage(page: Page, prompt: string): Promise<Locat
 async function submitImageOnlyMessage(page: Page): Promise<Locator> {
   await attachImageFromMenu(page, IMAGE);
   await expectAttachmentPill(page, "composer-image-attachment-pill");
-  await page.getByRole("textbox", { name: "Message agent..." }).first().press("Enter");
+  const composer = composerLocator(page);
+  await composer.fill("");
+  await expectComposerText(composer, "");
+  await composer.press("Enter");
   const userMessage = page.getByTestId("user-message").last();
   await expect(userMessage).toBeVisible();
   await expect(userMessage.getByRole("button", { name: "Open image attachment" })).toBeVisible();
@@ -218,7 +225,7 @@ async function submitImageOnlyMessage(page: Page): Promise<Locator> {
 async function expectPendingSubmission(page: Page, userMessage: Locator): Promise<void> {
   await expect(userMessage).toBeVisible();
   await expect(page.getByTestId("turn-working-indicator")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Message agent..." }).first()).toHaveValue("");
+  await expectComposerText(page.getByRole("textbox", { name: "Message agent..." }).first(), "");
   await expect(page.getByTestId("composer-image-attachment-pill")).toHaveCount(0);
   await expect(userMessage.getByTestId("user-message-timestamp")).toBeAttached();
   await expect(userMessage.getByTestId("user-message-trailing-row")).toHaveCSS("opacity", "0");
@@ -1170,7 +1177,7 @@ test.describe("Agent message submission", () => {
     const prompt = "Hold this submission.";
     const composer = page.getByRole("textbox", { name: "Message agent..." }).first();
     await composer.fill(prompt);
-    await expect(composer).toHaveValue(prompt);
+    await expectComposerText(composer, prompt);
     await expect(
       page.getByTestId("user-message").filter({ hasText: submissionScenario.existingPrompt }),
     ).toBeVisible();
