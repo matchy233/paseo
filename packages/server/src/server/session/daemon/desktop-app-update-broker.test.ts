@@ -9,9 +9,13 @@ const noClient = { status: "no_desktop_client", targetVersion: null, error: null
 const accepted = { status: "accepted", targetVersion: "0.18.1-matchy.4", error: null };
 const upToDate = { status: "up_to_date", targetVersion: null, error: null };
 
-function register(broker: DesktopAppUpdateBroker, id: string) {
+function register(broker: DesktopAppUpdateBroker, id: string, releaseChannel?: string) {
   const requests: Parameters<DesktopAppUpdaterClient["send"]>[0][] = [];
-  const unregister = broker.register({ id, send: (request) => requests.push(request) });
+  const unregister = broker.register({
+    id,
+    releaseChannel,
+    send: (request) => requests.push(request),
+  });
   return { requests, unregister };
 }
 
@@ -140,5 +144,33 @@ describe("DesktopAppUpdateBroker", () => {
     await expect(next.next()).resolves.toEqual(answer(accepted));
     older.unregister();
     await expect(remaining(broker.requestUpdate())).resolves.toEqual([answer(noClient)]);
+  });
+
+  it("reports the release channel of the app an update would go to", () => {
+    const broker = new DesktopAppUpdateBroker();
+    expect(broker.releaseChannel()).toBeUndefined();
+
+    const stable = register(broker, "stable", "stable");
+    const beta = register(broker, "beta", "beta");
+    expect(broker.releaseChannel()).toBe("beta");
+
+    beta.unregister();
+    expect(broker.releaseChannel()).toBe("stable");
+    stable.unregister();
+    register(broker, "old-app");
+    expect(broker.releaseChannel()).toBeUndefined();
+  });
+
+  it("tells listeners when the registered apps change, until they stop listening", () => {
+    const broker = new DesktopAppUpdateBroker();
+    const seen: (string | undefined)[] = [];
+    const stop = broker.onRegistrationsChange(() => seen.push(broker.releaseChannel()));
+
+    const beta = register(broker, "beta", "beta");
+    beta.unregister();
+    stop();
+    register(broker, "stable", "stable");
+
+    expect(seen).toEqual(["beta", undefined]);
   });
 });
