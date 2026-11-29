@@ -108,6 +108,8 @@ import {
 } from "./rewind.js";
 import { normalizeProviderReplayTimestamp } from "../../provider-history-timestamps.js";
 import { claudeConfigDir, claudeProjectDirSync, claudeTranscriptPath } from "./project-dir.js";
+// FORK(same-harness-native-resume)
+import { describeClaudeSessionStore } from "./session-transfer.js";
 import {
   compareWithLatestRelease,
   fetchHomebrewCaskVersion,
@@ -143,6 +145,7 @@ import {
   type AgentPermissionResponse,
   type AgentPermissionUpdate,
   type AgentPersistenceHandle,
+  type NativeSessionStore,
   type AgentProviderNotice,
   type AgentPromptInput,
   type AgentRunOptions,
@@ -1973,6 +1976,13 @@ export class ClaudeAgentClient implements AgentClient {
 
   async resolveUsageLaunch() {
     return buildProviderUsageLaunch("claude", this.runtimeSettings, this.buildProviderEnv());
+  }
+
+  // FORK(same-harness-native-resume)
+  async describeNativeSessionStore(
+    launchEnv?: Record<string, string>,
+  ): Promise<NativeSessionStore> {
+    return describeClaudeSessionStore(this.buildProviderEnv(launchEnv));
   }
 
   private buildProviderEnv(launchEnv?: Record<string, string>): Record<string, string> {

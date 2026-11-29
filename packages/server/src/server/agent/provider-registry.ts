@@ -493,6 +493,8 @@ function bindClientDirectMethods(inner: AgentClient) {
     getCatalogBinaryFingerprint: inner.getCatalogBinaryFingerprint?.bind(inner),
     checkAvailability: inner.checkAvailability?.bind(inner),
     getDiagnostic: inner.getDiagnostic?.bind(inner),
+    // FORK(same-harness-native-resume)
+    describeNativeSessionStore: inner.describeNativeSessionStore?.bind(inner),
   };
 }
 
