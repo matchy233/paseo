@@ -2,6 +2,7 @@ import { getErrorMessage } from "@getpaseo/protocol/error-utils";
 import lt from "semver/functions/lt.js";
 import valid from "semver/functions/valid.js";
 import { isVersionMismatch } from "@/desktop/updates/desktop-updates";
+import type { LocalDaemonServerIdState } from "@/hooks/use-is-local-daemon";
 import type { HostRuntimeConnectionStatus } from "@/runtime/host-runtime";
 import type { DaemonServerInfo } from "@/stores/session-store";
 import type { HostProfile } from "@/types/host-connection";
@@ -10,6 +11,18 @@ type UpdateTarget = Pick<HostProfile, "serverId" | "label">;
 type UpdateInfo = Pick<DaemonServerInfo, "desktopManaged" | "features">;
 
 export type HostUpdateKind = "daemon" | "desktopApp";
+
+export type LocalDaemon = { known: false } | { known: true; serverId: string | null };
+
+// The desktop app always has a local daemon, so a missing id there means it is not loaded yet.
+export function resolveLocalDaemon(
+  state: LocalDaemonServerIdState,
+  isDesktopApp: boolean,
+): LocalDaemon {
+  if (state.status !== "resolved") return { known: false };
+  if (isDesktopApp && state.serverId === null) return { known: false };
+  return { known: true, serverId: state.serverId };
+}
 
 // COMPAT(desktopAppUpdate): added after v0.18.1-matchy.3, remove gate after 2027-05-28.
 export function canUpdateDesktopApp(
