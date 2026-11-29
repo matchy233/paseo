@@ -236,7 +236,9 @@ export interface SwitchAgentProviderInput {
   modeId?: string | null;
   thinkingOptionId?: string | null;
   providerOptions?: ProviderOptions | null;
-  prompt: AgentPromptInput;
+  // FORK(mcp-cli-provider-switch): omitted for a promptless switch; the next prompt in the
+  // empty segment picks up the handoff through maybeAttachEmptySegmentHandoff.
+  prompt?: AgentPromptInput;
   messageId: string;
   /**
    * Optional hook invoked while the switch still holds exclusive admission on `agentId`,
@@ -253,7 +255,8 @@ export interface SwitchAgentProviderInput {
 
 export interface SwitchAgentProviderResult {
   agent: ManagedAgent;
-  handoffPrompt: AgentPromptInput;
+  // FORK(mcp-cli-provider-switch): null when the switch carried no prompt.
+  handoffPrompt: AgentPromptInput | null;
   markerSeq: number;
   context: ProviderSwitchContextSummary;
 }
@@ -1084,6 +1087,14 @@ function buildSwitchTargetSessionConfig(
     ...(source.internal ? { internal: true } : {}),
     ...(source.persistedTitle ? { title: source.persistedTitle } : {}),
   });
+}
+
+// FORK(mcp-cli-provider-switch)
+function withSwitchHandoff(
+  prompt: AgentPromptInput | undefined,
+  attachment: Parameters<typeof prependHandoffAttachment>[1],
+): AgentPromptInput | null {
+  return prompt === undefined ? null : prependHandoffAttachment(prompt, attachment);
 }
 
 function buildInitialRegisterPersistOptions(
@@ -2641,7 +2652,7 @@ export class AgentManager {
     });
     const result: SwitchAgentProviderResult = {
       agent,
-      handoffPrompt: prependHandoffAttachment(input.prompt, handoff.attachment),
+      handoffPrompt: withSwitchHandoff(input.prompt, handoff.attachment),
       markerSeq: activeHead.activeSegmentStartSeq,
       context: handoff.summary,
     };
@@ -2874,7 +2885,7 @@ export class AgentManager {
 
       const result: SwitchAgentProviderResult = {
         agent: switchedAgent,
-        handoffPrompt: prependHandoffAttachment(input.prompt, handoff.attachment),
+        handoffPrompt: withSwitchHandoff(input.prompt, handoff.attachment),
         markerSeq,
         context: handoff.summary,
       };
