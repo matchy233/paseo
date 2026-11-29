@@ -111,8 +111,11 @@ export async function withComposerToolsExample(
         test.step(`type "${text}" and put the cursor after ${cursorAfter} characters`, async () => {
           const input = prompt(page);
           await input.fill(text);
-          await input.press("Home");
-          for (let index = 0; index < cursorAfter; index += 1) await input.press("ArrowRight");
+          // ProseMirror undoes a caret jump to the document start within 200ms of focus, which
+          // it reads as the browser resetting the selection, so walk back from the end instead.
+          for (let index = text.length; index > cursorAfter; index -= 1) {
+            await input.press("ArrowLeft");
+          }
         }),
       insertChecklistFromPanel: () =>
         test.step("press the panel's button", () =>
