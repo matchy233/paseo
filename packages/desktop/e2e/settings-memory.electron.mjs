@@ -27,6 +27,9 @@ const SETTINGS_DESTINATIONS = [
   "Daemon",
 ];
 
+// The Usage plugin's page fills the pane and draws its own heading, so it has no header title.
+const PAGES_WITH_OWN_HEADING = new Set(["Usage"]);
+
 function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
@@ -37,14 +40,18 @@ async function openSettingsDestination(page, title) {
   await button.waitFor({ state: "visible" });
   await button.click();
   await page.waitForFunction(
-    (expectedTitle) =>
-      [...document.querySelectorAll('[data-testid="settings-detail-header-title"]')].some(
-        (element) =>
-          element instanceof HTMLElement &&
-          element.getBoundingClientRect().width > 0 &&
-          element.textContent === expectedTitle,
-      ),
-    title,
+    ({ expectedTitle, headingInPane }) => {
+      const isVisible = (element) =>
+        element instanceof HTMLElement && element.getBoundingClientRect().width > 0;
+      const hasHeaderTitle = [
+        ...document.querySelectorAll('[data-testid="settings-detail-header-title"]'),
+      ].some((element) => isVisible(element) && element.textContent === expectedTitle);
+      if (hasHeaderTitle || !headingInPane) return hasHeaderTitle;
+      return [...document.querySelectorAll('[data-testid="settings-detail-pane"]')].some(
+        (element) => isVisible(element) && element.innerText.startsWith(expectedTitle),
+      );
+    },
+    { expectedTitle: title, headingInPane: PAGES_WITH_OWN_HEADING.has(title) },
   );
 }
 
