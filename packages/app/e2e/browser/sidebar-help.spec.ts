@@ -1,14 +1,7 @@
 import { expect, test, type Page } from "../support/fixtures";
 import { gotoAppShell, openSettings } from "../support/helpers/app";
 import { openSettingsSection } from "../support/helpers/settings";
-import {
-  allChangesToggle,
-  hideAllChanges,
-  openWhatsNew,
-  release,
-  serveChangelog,
-  showAllChanges,
-} from "../support/helpers/changelog";
+import { openWhatsNew, release, serveForkReleases } from "../support/helpers/changelog";
 import {
   chooseFromPhoneMore,
   phoneFloatingControls,
@@ -20,7 +13,7 @@ const DISCORD_DESTINATION =
   /^https:\/\/(?:discord\.gg\/jz8T2uahpH|discord\.com\/invite\/jz8T2uahpH)(?:[/?#]|$)/;
 const GITHUB_ISSUE_DESTINATION =
   /^https:\/\/github\.com\/(?:getpaseo\/paseo\/issues\/new(?:\/choose)?(?:[/?#]|$)|login\?return_to=https%3A%2F%2Fgithub\.com%2Fgetpaseo%2Fpaseo%2Fissues%2Fnew$)/;
-const CHANGELOG_DESTINATION = /^https:\/\/paseo\.sh\/changelog(?:[/?#]|$)/;
+const RELEASES_DESTINATION = /^https:\/\/github\.com\/matchy233\/paseo\/releases(?:[/?#]|$)/;
 // The name and the version are separate cells of a key/value row, so they meet with no space
 // between them in the row's text content.
 const APP_VERSION = /^Paseo\s*v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
@@ -85,70 +78,59 @@ test("opens troubleshooting and support destinations", async ({ page }) => {
   });
 });
 
-test("renders the changelog in the app and links the website", async ({ page }) => {
-  // Highlights, a section name the app has never seen, a callout, and a fenced
-  // sample whose contents look like a release heading.
-  await serveChangelog(page, [
-    "# Changelog",
-    "",
-    "## 9.1.0 - 2026-03-04",
-    "",
-    "- **Background tasks:** Paseo now shows the tasks an agent is running.",
-    "",
-    "### Sparkles",
-    "",
-    "- Added a brand new thing",
-    "",
-    "> [!WARNING]",
-    "> Read this before upgrading.",
-    "",
-    "```md",
-    "## 0.0.0 - 1999-01-01",
-    "```",
-    "",
-    "### Fixed",
-    "",
-    "- Fixed a crash",
-    "",
-    "## 9.0.0 - 2026-02-01",
-    "",
-    "### Fixed",
-    "",
-    "- Fixed an older thing",
-    "",
+test("renders the fork's releases in the app and links the releases page", async ({ page }) => {
+  // The fork's What's new lists its GitHub releases: each one is a version, a date and the
+  // markdown notes written for it. Drafts and, on the Stable channel, prereleases stay out.
+  await serveForkReleases(page, [
+    {
+      tag_name: "v9.1.0-matchy.2",
+      published_at: "2026-03-04T10:00:00Z",
+      body: [
+        "- **Background tasks:** Paseo now shows the tasks an agent is running.",
+        "- Fixed a crash",
+      ].join("\n"),
+    },
+    {
+      tag_name: "v9.2.0-matchy.1-beta.1",
+      published_at: "2026-03-05T10:00:00Z",
+      body: "- Only on the Beta channel",
+      prerelease: true,
+    },
+    {
+      tag_name: "v9.3.0-matchy.1",
+      published_at: "2026-03-06T10:00:00Z",
+      body: "- Not published yet",
+      draft: true,
+    },
+    {
+      tag_name: "v9.0.0-matchy.1",
+      published_at: "2026-02-01T10:00:00Z",
+      body: "- Fixed an older thing",
+    },
   ]);
   await gotoAppShell(page);
 
   const sheet = await openWhatsNew(page);
-  const latest = release(sheet, "9.1.0");
-  const older = release(sheet, "9.0.0");
+  const latest = release(sheet, "9.1.0-matchy.2");
+  const older = release(sheet, "9.0.0-matchy.1");
 
-  await test.step("leads a release with its highlights and tucks the rest away", async () => {
+  await test.step("shows each release with its date and notes, newest first", async () => {
     await expect(latest.getByText("March 4, 2026", { exact: true })).toBeVisible();
     await expect(latest.getByText("Paseo now shows the tasks an agent is running.")).toBeVisible();
-    await expect(latest.getByText("Added a brand new thing")).toHaveCount(0);
-    await expect(latest.getByText("Fixed a crash")).toHaveCount(0);
-  });
-
-  await test.step("shows every section on request and tucks them away again", async () => {
-    await showAllChanges(latest);
-    await expect(latest.getByText("Sparkles", { exact: true })).toBeVisible();
-    await expect(latest.getByText("Added a brand new thing")).toBeVisible();
-    await expect(latest.getByText("Read this before upgrading.")).toBeVisible();
     await expect(latest.getByText("Fixed a crash")).toBeVisible();
-    await expect(release(sheet, "0.0.0")).toHaveCount(0);
-
-    await hideAllChanges(latest);
-    await expect(latest.getByText("Added a brand new thing")).toHaveCount(0);
-    await expect(latest.getByText("Paseo now shows the tasks an agent is running.")).toBeVisible();
-  });
-
-  await test.step("shows a release without highlights whole", async () => {
     await expect(older.getByText("Fixed an older thing")).toBeVisible();
-    await expect(allChangesToggle(older)).toHaveCount(0);
+    await expect(sheet.locator('[data-testid^="changelog-release-"]')).toHaveText([
+      /9\.1\.0-matchy\.2/,
+      /9\.0\.0-matchy\.1/,
+    ]);
   });
 
-  await expectExternalPage(page, "changelog-open-website", CHANGELOG_DESTINATION);
+  await test.step("hides prereleases and drafts", async () => {
+    await expect(release(sheet, "9.2.0-matchy.1-beta.1")).toHaveCount(0);
+    await expect(release(sheet, "9.3.0-matchy.1")).toHaveCount(0);
+  });
+
+  await expectExternalPage(page, "changelog-open-website", RELEASES_DESTINATION);
   await closeSheet(page, "changelog-sheet");
 });
 
