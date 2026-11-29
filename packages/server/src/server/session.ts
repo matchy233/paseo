@@ -1711,12 +1711,15 @@ export class Session {
   }
 
   // COMPAT(timelineItemCapabilities): plugin items added in v0.8.0, notifications in v0.7.2,
-  // provider switches in v0.18.0. Remove each gate after its client floor advances.
+  // provider switches in v0.18.0, model switches in v0.18.1. Remove each gate after its client
+  // floor advances.
   private supportsTimelineItem(item: { type: string }, source?: object): boolean {
     let capability: ClientCapability;
     if (item.type === "notification") capability = CLIENT_CAPS.timelineNotifications;
     else if (item.type === "plugin") capability = CLIENT_CAPS.pluginTimelineItems;
     else if (item.type === "provider_switch") capability = CLIENT_CAPS.timelineProviderSwitches;
+    // FORK(model-switch-divider)
+    else if (item.type === "model_switch") capability = CLIENT_CAPS.timelineModelSwitches;
     else return true;
     return source ? this.supportsForSource(capability, source) : this.supports(capability);
   }

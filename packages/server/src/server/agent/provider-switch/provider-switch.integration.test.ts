@@ -710,3 +710,99 @@ describe("AgentManager provider switching", () => {
 
 // Touch AgentProviderSwitchStartError to verify export
 void AgentProviderSwitchStartError;
+
+// FORK(model-switch-divider)
+describe("AgentManager model switch dividers", () => {
+  async function itemsOf(timeline: ReturnType<typeof createStoredAgentTimeline>, agentId: string) {
+    return (await timeline.readRows({ agentId })).map((row) => row.item);
+  }
+
+  it("records one divider per turn whose model or thinking changed, before its prompt, in SQLite", async () => {
+    const { cwd, db, manager } = createHarness();
+    const created = await manager.createAgent(
+      { provider: "claude", cwd, model: "opus", thinkingOptionId: "medium" },
+      randomUUID(),
+      {},
+    );
+    await runAndWaitIdle(manager, created.id, "First", "msg-1");
+    await manager.setAgentModel(created.id, "sonnet");
+    await manager.setAgentModel(created.id, "haiku");
+    await runAndWaitIdle(manager, created.id, "Second", "msg-2");
+    await manager.setAgentThinkingOption(created.id, "high");
+    await runAndWaitIdle(manager, created.id, "Third", "msg-3");
+    await runAndWaitIdle(manager, created.id, "Fourth", "msg-4");
+
+    const items = await itemsOf(createStoredAgentTimeline(db), created.id);
+    expect(
+      items
+        .filter((item) => item.type === "user_message" || item.type === "model_switch")
+        .map((item) => (item.type === "user_message" ? item.messageId : item)),
+    ).toEqual([
+      "msg-1",
+      {
+        type: "model_switch",
+        provider: "claude",
+        fromModel: "opus",
+        toModel: "haiku",
+        fromThinkingOptionId: "medium",
+        toThinkingOptionId: "medium",
+      },
+      "msg-2",
+      {
+        type: "model_switch",
+        provider: "claude",
+        fromModel: "haiku",
+        toModel: "haiku",
+        fromThinkingOptionId: "medium",
+        toThinkingOptionId: "high",
+      },
+      "msg-3",
+      "msg-4",
+    ]);
+  });
+
+  it("leaves the first turn after a provider switch to its marker", async () => {
+    const { cwd, manager, timeline } = createHarness();
+    const created = await manager.createAgent(
+      { provider: "claude", cwd, model: "opus" },
+      randomUUID(),
+      {},
+    );
+    await runAndWaitIdle(manager, created.id, "First", "msg-1");
+    await manager.switchAgentProvider(created.id, {
+      toProvider: "codex",
+      model: "gpt-5.4",
+      messageId: "switch-1",
+    });
+    await runAndWaitIdle(manager, created.id, "Second", "msg-2");
+    await manager.setAgentModel(created.id, "gpt-5.5");
+    await runAndWaitIdle(manager, created.id, "Third", "msg-3");
+
+    const switches = (await itemsOf(timeline, created.id)).filter(
+      (item) => item.type === "model_switch",
+    );
+    expect(switches).toEqual([
+      expect.objectContaining({ provider: "codex", fromModel: "gpt-5.4", toModel: "gpt-5.5" }),
+    ]);
+  });
+
+  it("measures from the last turn stored before the agent was closed", async () => {
+    const { cwd, manager, storage, timeline, logger } = createHarness();
+    const created = await manager.createAgent(
+      { provider: "claude", cwd, model: "opus" },
+      randomUUID(),
+      {},
+    );
+    await runAndWaitIdle(manager, created.id, "First", "msg-1");
+    await manager.closeAgent(created.id);
+
+    await ensureAgentLoaded(created.id, { agentManager: manager, agentStorage: storage, logger });
+    await manager.setAgentModel(created.id, "sonnet");
+    await runAndWaitIdle(manager, created.id, "Second", "msg-2");
+
+    const switches = (await itemsOf(timeline, created.id)).filter(
+      (item) => item.type === "model_switch",
+    );
+    expect(switches).toEqual([expect.objectContaining({ fromModel: "opus", toModel: "sonnet" })]);
+  });
+});

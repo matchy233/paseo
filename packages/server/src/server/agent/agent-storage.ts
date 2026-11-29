@@ -91,6 +91,14 @@ const RAW_STORED_AGENT_SCHEMA = z.object({
   background: z.boolean().optional(),
   archivedAt: z.string().nullable().optional(),
   owner: AgentOwnerSchema.optional(),
+  // FORK(model-switch-divider): the selection the last started turn ran with.
+  lastTurnModelSelection: z
+    .object({
+      messageId: z.string(),
+      model: z.string().nullable(),
+      thinkingOptionId: z.string().nullable(),
+    })
+    .optional(),
 });
 
 export type SerializableAgentConfig = Pick<
@@ -194,6 +202,11 @@ function mergeStoredAgentSnapshot(
   }
   record.resumeOnStartup =
     Boolean(existing?.resumeOnStartup) && agent.lifecycle !== "idle" && agent.lifecycle !== "error";
+  // FORK(model-switch-divider)
+  const lastTurnModelSelection = agent.lastTurnModelSelection ?? existing?.lastTurnModelSelection;
+  if (lastTurnModelSelection) {
+    record.lastTurnModelSelection = lastTurnModelSelection;
+  }
   return record;
 }
 
