@@ -1589,6 +1589,40 @@ describe("stream reducer canonical tool calls", () => {
     ]);
   });
 
+  // FORK(model-switch-divider)
+  it("adds one model switch divider per timeline row, even when the row is replayed", () => {
+    const event: AgentStreamEventPayload = {
+      type: "timeline",
+      provider: "claude",
+      item: {
+        type: "model_switch",
+        provider: "claude",
+        fromModel: "opus",
+        toModel: "sonnet",
+        fromThinkingOptionId: "medium",
+        toThinkingOptionId: null,
+      },
+    };
+    const timestamp = new Date("2025-01-01T10:50:00Z");
+    const timelineCursor = { epoch: "epoch-1", seq: 7, anchorSeq: 7 };
+    const once = reduceStreamUpdate([], event, timestamp, { timelineCursor });
+    const twice = reduceStreamUpdate(once, event, timestamp, { timelineCursor });
+
+    expect(twice).toEqual([
+      {
+        kind: "model_switch",
+        id: "model_switch:epoch-1:7",
+        timelineCursor,
+        timestamp,
+        provider: "claude",
+        fromModel: "opus",
+        toModel: "sonnet",
+        fromThinkingOptionId: "medium",
+        toThinkingOptionId: null,
+      },
+    ]);
+  });
+
   it("terminalizes the loading compaction before a completed turn", () => {
     const state = hydrateStreamState([
       {
