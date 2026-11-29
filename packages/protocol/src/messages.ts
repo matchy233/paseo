@@ -2178,6 +2178,8 @@ export const DaemonDesktopAppUpdateRequestSchema = z.object({
 export const DesktopAppUpdaterRegisterRequestSchema = z.object({
   type: z.literal("desktop.app_updater.register.request"),
   requestId: z.string(),
+  // Apps up to v0.18.1-matchy.11 omit it; the daemon then reports no channel.
+  releaseChannel: z.string().optional(), // "stable" | "beta"
 });
 export const DesktopAppUpdaterExecuteResponseSchema = z.object({
   type: z.literal("desktop.app_updater.execute.response"),
@@ -4166,6 +4168,10 @@ export const ServerInfoStatusPayloadSchema = z
     permissions: z.array(DaemonPermissionSchema).optional(),
     // COMPAT(desktopManaged): added in v0.1.X, remove optional parsing after 2027-01-16.
     desktopManaged: z.boolean().optional(),
+    // FORK(desktop-remote-update)
+    // The release channel of the Paseo Desktop app registered to update this host. Absent when no
+    // app is registered, when the app predates the field, or when the daemon does.
+    desktopAppReleaseChannel: z.string().optional(), // "stable" | "beta"
     capabilities: ServerCapabilitiesFromUnknownSchema.optional(),
     // COMPAT(providersSnapshot): added in v0.1.48, remove gating when all clients use snapshot
     features: z
