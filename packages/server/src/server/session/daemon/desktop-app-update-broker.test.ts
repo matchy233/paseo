@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   DesktopAppUpdateBroker,
   type DesktopAppUpdaterClient,
+  type DesktopAppUpdateRun,
 } from "./desktop-app-update-broker.js";
 
 const noClient = { status: "no_desktop_client", targetVersion: null, error: null };
 const accepted = { status: "accepted", targetVersion: "0.18.1-matchy.4", error: null };
+const upToDate = { status: "up_to_date", targetVersion: null, error: null };
 
 function register(broker: DesktopAppUpdateBroker, id: string) {
   const requests: Parameters<DesktopAppUpdaterClient["send"]>[0][] = [];
@@ -13,26 +15,106 @@ function register(broker: DesktopAppUpdateBroker, id: string) {
   return { requests, unregister };
 }
 
+function answer(result: typeof accepted) {
+  return { kind: "answer", result };
+}
+
+function progress(report: { phase: string; percent: number | null; error: string | null }) {
+  return { kind: "progress", report };
+}
+
+async function remaining(run: DesktopAppUpdateRun) {
+  const events = [];
+  for (let event = await run.next(); event !== null; event = await run.next()) events.push(event);
+  return events;
+}
+
 describe("DesktopAppUpdateBroker", () => {
-  it("reports that no desktop app is registered", async () => {
-    await expect(new DesktopAppUpdateBroker().requestUpdate()).resolves.toEqual(noClient);
+  it("reports that no desktop app is registered and has nothing to follow up with", async () => {
+    const run = new DesktopAppUpdateBroker().requestUpdate();
+    await expect(remaining(run)).resolves.toEqual([answer(noClient)]);
   });
 
   it("sends to the newest registration and accepts only its matching answer", async () => {
     const broker = new DesktopAppUpdateBroker(() => "update");
     const older = register(broker, "older");
     const newer = register(broker, "newer");
-    const result = broker.requestUpdate();
+    const run = broker.requestUpdate();
 
     expect(older.requests).toEqual([]);
     expect(newer.requests).toEqual([
       { type: "desktop.app_updater.execute.request", requestId: "update" },
     ]);
-    const wrongAnswer = { status: "up_to_date", targetVersion: null, error: null };
-    broker.receiveResponse({ requestId: "update", ...wrongAnswer }, ["older"]);
-    broker.receiveResponse({ requestId: "unrelated", ...wrongAnswer }, ["newer"]);
+    broker.receiveResponse({ requestId: "update", ...upToDate }, ["older"]);
+    broker.receiveResponse({ requestId: "unrelated", ...upToDate }, ["newer"]);
     broker.receiveResponse({ requestId: "update", ...accepted }, ["newer"]);
-    await expect(result).resolves.toEqual(accepted);
+    await expect(run.next()).resolves.toEqual(answer(accepted));
+  });
+
+  it("ends the run when the app refuses the update", async () => {
+    const broker = new DesktopAppUpdateBroker(() => "update");
+    register(broker, "desktop");
+    const run = broker.requestUpdate();
+
+    broker.receiveResponse({ requestId: "update", ...upToDate }, ["desktop"]);
+    await expect(remaining(run)).resolves.toEqual([answer(upToDate)]);
+  });
+
+  it("reports the app's progress after it accepted, and stops at the report that failed", async () => {
+    const broker = new DesktopAppUpdateBroker(() => "update");
+    const desktop = register(broker, "desktop");
+    const run = broker.requestUpdate();
+
+    broker.receiveProgress({ requestId: "update", phase: "checking", percent: null, error: null }, [
+      "desktop",
+    ]);
+    broker.receiveResponse({ requestId: "update", ...accepted }, ["desktop"]);
+    broker.receiveProgress(
+      { requestId: "update", phase: "downloading", percent: 42, error: null },
+      ["desktop"],
+    );
+    // Progress from a client that no longer owns the subscription is not this update's.
+    broker.receiveProgress(
+      { requestId: "update", phase: "downloading", percent: 99, error: null },
+      ["other"],
+    );
+    broker.receiveProgress(
+      { requestId: "update", phase: "downloading", percent: 42, error: "disk full" },
+      ["desktop"],
+    );
+    // Nothing more is forwarded once the failing report ended the run.
+    broker.receiveProgress(
+      { requestId: "update", phase: "installing", percent: null, error: null },
+      ["desktop"],
+    );
+
+    await expect(remaining(run)).resolves.toEqual([
+      progress({ phase: "checking", percent: null, error: null }),
+      answer(accepted),
+      progress({ phase: "downloading", percent: 42, error: null }),
+      progress({ phase: "downloading", percent: 42, error: "disk full" }),
+    ]);
+    // The ended run frees its slot for the next update.
+    broker.requestUpdate();
+    expect(desktop.requests).toHaveLength(2);
+  });
+
+  it("ends an accepted run when the app quits to install without claiming it failed", async () => {
+    const broker = new DesktopAppUpdateBroker(() => "update");
+    const desktop = register(broker, "desktop");
+    const run = broker.requestUpdate();
+
+    broker.receiveResponse({ requestId: "update", ...accepted }, ["desktop"]);
+    broker.receiveProgress(
+      { requestId: "update", phase: "installing", percent: null, error: null },
+      ["desktop"],
+    );
+    desktop.unregister();
+
+    await expect(remaining(run)).resolves.toEqual([
+      answer(accepted),
+      progress({ phase: "installing", percent: null, error: null }),
+    ]);
   });
 
   it("fails pending updates on disconnect and uses the remaining registration", async () => {
@@ -42,19 +124,21 @@ describe("DesktopAppUpdateBroker", () => {
     const newer = register(broker, "newer");
     const pending = broker.requestUpdate();
     newer.unregister();
-    await expect(pending).resolves.toEqual({
-      status: "failed",
-      targetVersion: null,
-      error: "Paseo Desktop disconnected before answering.",
-    });
+    await expect(remaining(pending)).resolves.toEqual([
+      answer({
+        status: "failed",
+        targetVersion: null,
+        error: "Paseo Desktop disconnected before answering.",
+      }),
+    ]);
 
     const next = broker.requestUpdate();
     expect(older.requests).toEqual([
       { type: "desktop.app_updater.execute.request", requestId: "2" },
     ]);
     broker.receiveResponse({ requestId: "2", ...accepted }, ["older"]);
-    await expect(next).resolves.toEqual(accepted);
+    await expect(next.next()).resolves.toEqual(answer(accepted));
     older.unregister();
-    await expect(broker.requestUpdate()).resolves.toEqual(noClient);
+    await expect(remaining(broker.requestUpdate())).resolves.toEqual([answer(noClient)]);
   });
 });
