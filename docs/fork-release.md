@@ -91,6 +91,13 @@ the upstream npm package. The source is configurable per daemon with `daemon.upd
 `config.json` or the `PASEO_DAEMON_UPDATE_SOURCE` environment variable, and the daemon advertises
 it to clients in the `server_info` message's optional `daemonUpdateSource` field.
 
+The app offers a daemon update when the host is older than the latest release of the source it
+advertises (`resolveLatestDaemonVersion` in `packages/app/src/hosts/batch-daemon-update.ts`). A
+`github.com/matchy233/paseo/releases/` URL compares with the fork's GitHub Latest release. A
+package spec without a URL scheme, or no source at all from an older daemon, compares with npm's
+`@getpaseo/cli` latest. Any other URL has no release feed the app can read, so that host is never
+offered an update; update it on the machine.
+
 To verify an install, open `resources\app-update.yml` in the installed Paseo folder (usually
 `%LOCALAPPDATA%\Programs\Paseo` for a per-user install). Compare its values with the artifact
 above. Then go to **Settings → About → App updates** and select **Check**. On the current release, the app reports
