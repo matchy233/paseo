@@ -5,6 +5,7 @@ import {
   type DesktopAppUpdateResponderClient,
   type DesktopAppUpdateResponderDeps,
 } from "./desktop-app-update-responder";
+import type { DesktopAppUpdateDownloadProgress } from "./desktop-updates";
 
 const noUpdate = {
   hasUpdate: false,
@@ -19,6 +20,17 @@ const noUpdate = {
 const available = { ...noUpdate, hasUpdate: true, latestVersion: "0.18.1-matchy.4" };
 const accepted = { status: "accepted", targetVersion: available.latestVersion, error: null };
 const installed = { installed: true, version: available.latestVersion, message: "Installed" };
+const checking = { phase: "checking", percent: null, error: null };
+
+function download(percent: number): DesktopAppUpdateDownloadProgress {
+  return { version: available.latestVersion, percent, transferred: 0, total: 0, bytesPerSecond: 0 };
+}
+
+function record(calls: unknown[]) {
+  return async (call: unknown) => {
+    calls.push(call);
+  };
+}
 
 function setupUpdate(overrides?: Partial<DesktopAppUpdateResponderDeps>) {
   const calls: unknown[] = [];
@@ -35,6 +47,7 @@ function setupUpdate(overrides?: Partial<DesktopAppUpdateResponderDeps>) {
       calls.push(input);
       return installed;
     },
+    subscribeDownloadProgress: async () => () => {},
     ...overrides,
   };
   return { calls, deps };
@@ -52,7 +65,11 @@ function setupClient(
   type Response = Parameters<
     DesktopAppUpdateResponderClient["sendDesktopAppUpdaterExecuteResponse"]
   >[0];
+  type Report = Parameters<
+    DesktopAppUpdateResponderClient["sendDesktopAppUpdaterExecuteProgress"]
+  >[0];
   const responses: Response[] = [];
+  const reports: Report[] = [];
   const calls: string[] = [];
   let onStatus:
     | Parameters<DesktopAppUpdateResponderClient["subscribeConnectionStatus"]>[0]
@@ -86,10 +103,14 @@ function setupClient(
     sendDesktopAppUpdaterExecuteResponse: async (response) => {
       responses.push(response);
     },
+    sendDesktopAppUpdaterExecuteProgress: async (report) => {
+      reports.push(report);
+    },
   };
   return {
     calls,
     client,
+    reports,
     responses,
     connected: () => onStatus?.({ status: "connected" }),
     disconnected: () => onStatus?.({ status: "disconnected" }),
@@ -106,6 +127,7 @@ describe("runDesktopAppUpdate", () => {
     const replied = Promise.withResolvers<void>();
     const run = runDesktopAppUpdate({
       deps,
+      report: record(calls),
       reply: (answer) => {
         calls.push(answer);
         replying.resolve();
@@ -113,12 +135,14 @@ describe("runDesktopAppUpdate", () => {
       },
     });
     await replying.promise;
-    expect(calls).toEqual([{ releaseChannel: "beta", intent: "manual" }, accepted]);
+    expect(calls).toEqual([checking, { releaseChannel: "beta", intent: "manual" }, accepted]);
     replied.resolve();
     await run;
     expect(calls).toEqual([
+      checking,
       { releaseChannel: "beta", intent: "manual" },
       accepted,
+      { phase: "downloading", percent: null, error: null },
       { releaseChannel: "beta" },
     ]);
   });
@@ -132,13 +156,8 @@ describe("runDesktopAppUpdate", () => {
     },
   ])("answers $name without installing", async ({ result, status }) => {
     const { calls, deps } = setupUpdate({ check: async () => result });
-    await runDesktopAppUpdate({
-      deps,
-      reply: async (answer) => {
-        calls.push(answer);
-      },
-    });
-    expect(calls).toEqual([{ status, targetVersion: null, error: result.errorMessage }]);
+    await runDesktopAppUpdate({ deps, reply: record(calls), report: record(calls) });
+    expect(calls).toEqual([checking, { status, targetVersion: null, error: result.errorMessage }]);
   });
 
   it.each(["readReleaseChannel", "check"] as const)(
@@ -149,17 +168,71 @@ describe("runDesktopAppUpdate", () => {
           throw new Error("Could not check the release");
         },
       });
-      await runDesktopAppUpdate({
-        deps,
-        reply: async (answer) => {
-          calls.push(answer);
-        },
+      await runDesktopAppUpdate({ deps, reply: record(calls), report: record(calls) });
+      expect(calls.at(-1)).toEqual({
+        status: "failed",
+        targetVersion: null,
+        error: "Could not check the release",
       });
-      expect(calls).toEqual([
-        { status: "failed", targetVersion: null, error: "Could not check the release" },
-      ]);
     },
   );
+  it("reports each phase it reaches and every change in the download percent", async () => {
+    let emit: ((progress: DesktopAppUpdateDownloadProgress | null) => void) | undefined;
+    const { calls, deps } = setupUpdate({
+      subscribeDownloadProgress: async (handler) => {
+        emit = handler;
+        return () => calls.push("stopped following the download");
+      },
+      install: async (input) => {
+        calls.push(input);
+        emit?.(download(12.4));
+        emit?.(download(12.6));
+        emit?.(download(12.6));
+        emit?.(null);
+        emit?.(null);
+        return installed;
+      },
+    });
+
+    await runDesktopAppUpdate({ deps, reply: record(calls), report: record(calls) });
+
+    expect(calls).toEqual([
+      checking,
+      { releaseChannel: "beta", intent: "manual" },
+      accepted,
+      { phase: "downloading", percent: null, error: null },
+      { releaseChannel: "beta" },
+      { phase: "downloading", percent: 12, error: null },
+      { phase: "downloading", percent: 13, error: null },
+      { phase: "installing", percent: null, error: null },
+      "stopped following the download",
+    ]);
+  });
+
+  it.each([
+    {
+      name: "an install that could not finish",
+      install: async () => ({
+        installed: false,
+        version: null,
+        message: "Update validation timed out.",
+      }),
+      error: "Update validation timed out.",
+    },
+    {
+      name: "a thrown install error",
+      install: async () => {
+        throw new Error("Installer is missing");
+      },
+      error: "Installer is missing",
+    },
+  ])("ends the run by reporting $name", async ({ install, error }) => {
+    const { calls, deps } = setupUpdate({ install });
+
+    await runDesktopAppUpdate({ deps, reply: record(calls), report: record(calls) });
+
+    expect(calls.at(-1)).toEqual({ phase: "downloading", percent: null, error });
+  });
 });
 
 describe("mountDesktopAppUpdateResponder", () => {
@@ -414,6 +487,7 @@ describe("mountDesktopAppUpdateResponder", () => {
     const install = Promise.withResolvers<typeof installed>();
     const lookup = Promise.resolve("local-daemon");
     const calls: string[] = [];
+    let emit: ((progress: DesktopAppUpdateDownloadProgress | null) => void) | undefined;
     const { deps } = setupUpdate({
       readLocalDaemonServerId: () => lookup,
       check: () => {
@@ -424,6 +498,10 @@ describe("mountDesktopAppUpdateResponder", () => {
         calls.push("install");
         installing.resolve();
         return install.promise;
+      },
+      subscribeDownloadProgress: async (handler) => {
+        emit = handler;
+        return () => {};
       },
     });
     const unmount = mountDesktopAppUpdateResponder(fake.client, deps);
@@ -442,6 +520,14 @@ describe("mountDesktopAppUpdateResponder", () => {
       })),
     );
     expect(calls).toEqual(["check", "install"]);
+    emit?.(download(30));
+    // Every request that joined follows the download, including the one that joined last.
+    expect(fake.reports.slice(-3)).toEqual(
+      ["first", "second", "third"].map((requestId) => ({
+        type: "desktop.app_updater.execute.progress",
+        payload: { requestId, phase: "downloading", percent: 30, error: null },
+      })),
+    );
     install.resolve(installed);
     unmount();
   });
