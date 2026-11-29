@@ -89,7 +89,8 @@ test.describe("Command center archive for a non-Git workspace", () => {
         .getByTestId(`sidebar-project-row-${projectEquivalenceViewKey(seeded.projectKey)}`)
         .first()
         .click();
-      await expect(workspaceRow).toHaveCount(0, { timeout: 10_000 });
+      // Collapsing a project keeps the open workspace's row under its header.
+      await expect(workspaceRow).toBeVisible();
 
       const panel = await openCommandCenter(page);
       await panel.getByTestId("command-center-input").fill("archive");
