@@ -3016,6 +3016,14 @@ export class Session {
         );
       return Promise.resolve();
     }
+    if (msg.type === "desktop.app_updater.execute.progress") {
+      if (source)
+        desktopAppUpdateBroker.receiveProgress(
+          msg.payload,
+          this.delivery.subscriptionIds(source, "desktop-app-updater"),
+        );
+      return Promise.resolve();
+    }
     if (msg.type === "subscription.release.request") {
       return this.delivery.release(msg.subscriptionId).then(() => {
         this.emit({
