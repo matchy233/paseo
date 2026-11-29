@@ -19,6 +19,7 @@ import type { TailscaleNetwork } from "../listeners.js";
 interface TestPaseoDaemonOptions {
   daemonVersion?: string;
   desktopManaged?: boolean;
+  daemonUpdateSource?: string;
   downloadTokenTtlMs?: number;
   corsAllowedOrigins?: string[];
   hostnames?: PaseoDaemonConfig["hostnames"];
@@ -200,6 +201,7 @@ async function prepareTestDaemonConfig(
     paseoHome,
     daemonVersion: options.daemonVersion,
     desktopManaged: options.desktopManaged,
+    daemonUpdateSource: options.daemonUpdateSource ?? "@getpaseo/cli@latest",
     corsAllowedOrigins: options.corsAllowedOrigins ?? [],
     hostnames: options.hostnames ?? true,
     mcpEnabled: options.mcpEnabled ?? true,
