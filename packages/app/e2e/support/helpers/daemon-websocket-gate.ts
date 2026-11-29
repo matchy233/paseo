@@ -296,7 +296,10 @@ function recordClientRequest(
 }
 
 /** Gates the shared E2E daemon, or the daemon on `port` for a spec that runs its own. */
-export async function installDaemonWebSocketGate(page: Page, options: { port?: number } = {}) {
+export async function installDaemonWebSocketGate(
+  page: Page,
+  options: { port?: number; mapServerMessage?: (message: string | Buffer) => string | Buffer } = {},
+) {
   let acceptingConnections = true;
   let reconnectWithFreshClient = false;
   let suppressAgentStream = false;
@@ -547,12 +550,17 @@ export async function installDaemonWebSocketGate(page: Page, options: { port?: n
       if (!acceptingConnections) return;
       const assembled = assembleServer(raw);
       if (!assembled) return;
-      const serverMessage = readSessionMessage(assembled.text);
+      const mapped = assembled.text === null ? null : options.mapServerMessage?.(assembled.text);
+      const mappedText = typeof mapped === "string" ? mapped : assembled.text;
+      const serverMessage = readSessionMessage(mappedText);
       const fileMessage = serverMessage as ServerMessage | null;
       observeFileMessage(fileMessage);
-      const rewrittenText = rewriteServerText(assembled.text, serverMessage);
-      const currentText = rewrittenText ?? assembled.text;
-      const outboundFrames = rewrittenText !== null ? [rewrittenText] : assembled.frames;
+      const rewrittenText = rewriteServerText(mappedText, serverMessage);
+      const currentText = rewrittenText ?? mappedText;
+      const outboundFrames =
+        currentText !== null && (rewrittenText !== null || currentText !== assembled.text)
+          ? [currentText]
+          : assembled.frames;
       const isTimelineResponse = serverMessage?.type === "fetch_agent_timeline_response";
       recordServerMessage(serverMessage);
       if (isTimelineResponse && holdingTimelineAgentId) {
