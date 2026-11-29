@@ -8549,6 +8549,29 @@ test("correlates the desktop app update response with its request", async () => 
   await expect(response).resolves.toEqual(payload);
 });
 
+test("registers the desktop app updater with its release channel", async () => {
+  const mock = createMockTransport();
+  const client = new DaemonClient({
+    url: "ws://test",
+    clientId: "clsk_unit_test",
+    logger: noopLogger,
+    reconnect: { enabled: false },
+    transportFactory: () => mock.transport,
+  });
+  clients.push(client);
+
+  const connectPromise = client.connect();
+  mock.triggerOpen({ features: { desktopAppUpdate: true } });
+  await connectPromise;
+
+  void client.registerDesktopAppUpdater({ releaseChannel: "beta" }).ready.catch(() => {});
+  expect(parseSentFrame(mock.sent.at(-1))).toEqual({
+    type: "desktop.app_updater.register.request",
+    requestId: expect.any(String),
+    releaseChannel: "beta",
+  });
+});
+
 test("sends subscribe/unsubscribe terminals messages", async () => {
   const logger = createMockLogger();
   const mock = createMockTransport();
