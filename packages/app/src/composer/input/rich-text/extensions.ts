@@ -176,6 +176,40 @@ const listExtensions = ComposerListExtensions.map((extension) =>
       }),
 );
 
+const MARKDOWN_OFF = {
+  blockquote: false,
+  bulletList: false,
+  codeBlock: false,
+  heading: false,
+  horizontalRule: false,
+  listItem: false,
+  link: false,
+  orderedList: false,
+  underline: false,
+  dropcursor: false,
+  gapcursor: false,
+  trailingNode: false,
+  code: false,
+  listKeymap: false,
+  italic: false,
+  bold: false,
+  strike: false,
+  paragraph: false,
+} as const;
+
+/** Plain lines only: every typed or pasted character stays literal. */
+export function createLiteralExtensions(options: { placeholder: () => string }) {
+  return [
+    StarterKit.configure({
+      ...MARKDOWN_OFF,
+      undoRedo: { newGroupDelay: COMPOSER_UNDO_GROUP_DELAY },
+    }),
+    Paragraph.extend({ selectable: false }),
+    Placeholder.configure({ placeholder: options.placeholder }),
+    ComposerUndoGroupingExtension,
+  ];
+}
+
 export function createComposerExtensions(options: { placeholder: () => string }) {
   return [
     StarterKit.configure({
