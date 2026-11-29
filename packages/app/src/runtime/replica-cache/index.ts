@@ -22,6 +22,7 @@ import {
 import {
   isUnreconciledLocalUserMessage,
   type AgentToolCallData,
+  modelSwitchFields,
   type StreamItem,
   type TimelinePosition,
 } from "@/types/stream";
@@ -189,6 +190,16 @@ const StoredTimelineItemSchema = z.discriminatedUnion("kind", [
       budgetChars: z.number().int().positive(),
       omittedReasons: z.array(z.string()).optional(),
     }),
+  }),
+  // FORK(model-switch-divider)
+  z.strictObject({
+    ...TimelineItemBaseShape,
+    kind: z.literal("model_switch"),
+    provider: AgentProviderSchema,
+    fromModel: z.string().nullable().optional(),
+    toModel: z.string().nullable().optional(),
+    fromThinkingOptionId: z.string().nullable().optional(),
+    toThinkingOptionId: z.string().nullable().optional(),
   }),
   z.strictObject({
     ...TimelineItemBaseShape,
@@ -582,6 +593,8 @@ function serializeTimelineItem(item: StreamItem): StoredTimelineItem | null {
       };
     case "provider_switch":
       return serializeProviderSwitchItem(base, item);
+    case "model_switch":
+      return { ...base, ...modelSwitchFields(item) };
     case "tool_call":
       if (item.payload.source !== "agent") return null;
       return {
@@ -631,6 +644,10 @@ function deserializeTimelineItem(item: StoredTimelineItem): StreamItem {
       data: item.data,
     };
   }
+  // FORK(model-switch-divider)
+  if (item.kind === "model_switch") {
+    return { ...deserializedTimelineBase(item), ...modelSwitchFields(item) };
+  }
   return deserializeBuiltinTimelineItem(item);
 }
 
@@ -640,6 +657,20 @@ function storedUserMessageRowId(
   item: Extract<StoredTimelineItem, { kind: "user_message" }>,
 ): string {
   return item.clientMessageId && item.id === item.messageId ? item.clientMessageId : item.id;
+}
+
+function deserializedTimelineBase(item: StoredTimelineItem): {
+  id: string;
+  timelineCursor?: TimelinePosition;
+  turnId?: string;
+  timestamp: Date;
+} {
+  return {
+    id: item.id,
+    ...anchoredPosition(item.timelineCursor),
+    ...(item.turnId ? { turnId: item.turnId } : {}),
+    timestamp: new Date(item.timestamp),
+  };
 }
 
 function deserializeProviderSwitchItem(
@@ -660,14 +691,9 @@ function deserializeProviderSwitchItem(
 }
 
 function deserializeBuiltinTimelineItem(
-  item: Exclude<StoredTimelineItem, { kind: "plugin" }>,
+  item: Exclude<StoredTimelineItem, { kind: "plugin" | "model_switch" }>,
 ): StreamItem {
-  const base = {
-    id: item.id,
-    ...anchoredPosition(item.timelineCursor),
-    ...(item.turnId ? { turnId: item.turnId } : {}),
-    timestamp: new Date(item.timestamp),
-  };
+  const base = deserializedTimelineBase(item);
   switch (item.kind) {
     case "user_message":
       return {

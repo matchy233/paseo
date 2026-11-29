@@ -476,6 +476,12 @@ export const ptBR: TranslationResources = {
       reasonTailWindow: "histórico anterior além da janela",
       reasonCharBudget: "limite de caracteres",
     },
+    // FORK(model-switch-divider)
+    modelSwitch: {
+      transition: "{{from}} → {{to}}",
+      accessibilityLabel: "Modelo alterado de {{from}} para {{to}}",
+      defaultModel: "Modelo padrão",
+    },
     compaction: {
       loading: "Compactando...",
       auto: "Contexto compactado automaticamente",
