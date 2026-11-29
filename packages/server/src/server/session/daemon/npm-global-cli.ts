@@ -51,7 +51,7 @@ export interface NpmGlobalPaseoInstall {
 
 export interface NpmGlobalPaseoCli {
   inspect(options?: NpmGlobalOptions): Promise<NpmGlobalPaseoInstall>;
-  installLatest(options?: NpmGlobalOptions): Promise<CommandResult>;
+  installLatest(source: string, options?: NpmGlobalOptions): Promise<CommandResult>;
 }
 
 interface NpmGlobalOptions {
@@ -143,9 +143,9 @@ export class DefaultNpmGlobalPaseoCli implements NpmGlobalPaseoCli {
     return install;
   }
 
-  installLatest(options: NpmGlobalOptions = {}): Promise<CommandResult> {
+  installLatest(source: string, options: NpmGlobalOptions = {}): Promise<CommandResult> {
     const prefixArgs = options.prefix ? ["--prefix", options.prefix] : [];
-    return this.runCommand("npm", ["install", "-g", `${PASEO_CLI_PACKAGE}@latest`, ...prefixArgs], {
+    return this.runCommand("npm", ["install", "-g", source, ...prefixArgs], {
       timeout: NPM_INSTALL_TIMEOUT_MS,
       maxBuffer: NPM_MAX_BUFFER_BYTES,
     });
