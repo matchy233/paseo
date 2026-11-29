@@ -17,7 +17,8 @@ test("a panel in the Explorer inserts at the cursor of the focused agent's compo
     await author.openComposerToolsInExplorer();
     await author.typeInComposer("start end", 5);
     await author.insertChecklistFromPanel();
-    await author.expectComposerText(`start${CHECKLIST} end`);
+    // The editor holds the prose after a list as its own paragraph, a blank line apart.
+    await author.expectComposerText(`start${CHECKLIST}\n end`);
   });
 });
 
