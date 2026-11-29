@@ -2,10 +2,12 @@ import type { Page } from "@playwright/test";
 import { expect, test as baseTest } from "../support/fixtures";
 import { expectAgentIdle } from "../support/helpers/agent-stream";
 import {
+  expectComposerText,
   attachImageFromMenu,
   expectAttachmentPill,
   expectComposerVisible,
   submitMessage,
+  type ComposerEditorElement,
 } from "../support/helpers/composer";
 import { clickNewChat, gotoWorkspace } from "../support/helpers/launcher";
 import { seedWorkspace } from "../support/helpers/seed-client";
@@ -49,7 +51,7 @@ interface TurnFrame {
   tabProgress: ElementFrame;
   interruptControl: ElementFrame;
   primaryActionCount: number;
-  composer: ElementFrame & { value: string | null };
+  composer: ElementFrame & { text: string | null };
   contentChildren: ContentChildFrame[];
   scroll: ElementFrame & {
     scrollTop: number | null;
@@ -235,6 +237,13 @@ async function recordTurnFrames(page: Page, prompt: string): Promise<void> {
             candidate.getAttribute("aria-label") ?? "",
           ) && isVisible(candidate),
       ).length;
+    const snapshotComposer = (
+      composer: ComposerEditorElement | undefined,
+      root?: Element | null,
+    ) => ({
+      ...snapshot(root ?? composer),
+      text: composer?.editor?.getText({ blockSeparator: "\n" }) ?? null,
+    });
     const sample = () => {
       const viewport = Array.from(
         document.querySelectorAll('[data-testid="agent-chat-scroll"]'),
@@ -249,7 +258,7 @@ async function recordTurnFrames(page: Page, prompt: string): Promise<void> {
       const spinner = spinnerSnapshot(footer, viewport ?? null);
       const footerRow = footer?.parentElement;
       const composer = Array.from(
-        document.querySelectorAll('[aria-label="Message agent..."]'),
+        document.querySelectorAll<ComposerEditorElement>("[data-composer-input]"),
       ).find((candidate) => isVisible(candidate));
       const composerRoot = composer?.closest('[data-testid="message-input-root"]');
       const interrupt = Array.from(
@@ -281,13 +290,7 @@ async function recordTurnFrames(page: Page, prompt: string): Promise<void> {
         tabProgress: snapshot(tabProgress),
         interruptControl: snapshot(interrupt),
         primaryActionCount,
-        composer: {
-          ...snapshot(composerRoot ?? composer),
-          value:
-            composer instanceof HTMLInputElement || composer instanceof HTMLTextAreaElement
-              ? composer.value
-              : null,
-        },
+        composer: snapshotComposer(composer, composerRoot),
         contentChildren,
         scroll: {
           ...scrollFrame,
@@ -574,7 +577,7 @@ function collectElementViolations(
       reason: `expected one primary action, found ${frame.primaryActionCount}`,
     },
     {
-      passes: [hasPaintedLayout(frame.composer), frame.composer.value === ""].every(Boolean),
+      passes: [hasPaintedLayout(frame.composer), frame.composer.text === ""].every(Boolean),
       reason: "composer was not painted and empty",
     },
     {
@@ -712,7 +715,7 @@ function expectAtomicFirstPromptTransition(frames: TurnFrame[]): void {
           reason: "working spinner was not painted with the first prompt",
         },
         {
-          passes: hasPaintedLayout(frame.composer) && frame.composer.value === "",
+          passes: hasPaintedLayout(frame.composer) && frame.composer.text === "",
           reason: "composer was not painted and empty with the first prompt",
         },
         {
@@ -763,7 +766,7 @@ async function recordDelayedRunningTransition(
   let responseReleased = false;
   try {
     await expect(page.getByTestId("user-message").filter({ hasText: prompt })).toBeVisible();
-    await expect(page.getByRole("textbox", { name: "Message agent..." }).first()).toHaveValue("");
+    await expectComposerText(page.getByRole("textbox", { name: "Message agent..." }).first(), "");
     await gate.waitForAgentStreamItem("user_message");
     await waitForActivityOracleArmed(page);
     const elapsedBeforeAuthoritative = await page.getByTestId("turn-working-elapsed").count();

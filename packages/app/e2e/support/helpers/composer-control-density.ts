@@ -315,12 +315,11 @@ export interface ComposerToolbarRails {
 export async function readComposerToolbarRails(page: Page): Promise<ComposerToolbarRails> {
   const root = page.locator('[data-testid="message-input-root"]:visible').first();
   return root.evaluate((element) => {
-    const textarea = element.querySelector("textarea");
-    if (!textarea) throw new Error("composer has no text input");
+    const input = element.querySelector("[data-composer-input]");
+    if (!input) throw new Error("composer has no text input");
     const composerRect = element.getBoundingClientRect();
     const textLeft =
-      textarea.getBoundingClientRect().left +
-      Number.parseFloat(getComputedStyle(textarea).paddingLeft);
+      input.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(input).paddingLeft);
 
     const isFilled = (node: Element) => {
       const color = getComputedStyle(node).backgroundColor;

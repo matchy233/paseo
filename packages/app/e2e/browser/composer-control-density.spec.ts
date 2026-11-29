@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "../support/fixtures";
 import { openWorkspaceWithAgents } from "../support/helpers/archive-tab";
 import {
+  expectComposerText,
   composerLocator,
   expectComposerVisible,
   fillComposerDraft,
@@ -74,7 +75,7 @@ test.describe("Composer trailing action", () => {
 
           await recordTrailingActionFrames(page);
           await composer.press("x");
-          await expect(composer).toHaveValue("x");
+          await expectComposerText(composer, "x");
           await page.waitForTimeout(TRAILING_ACTION_SETTLE_MS);
           expectTrailingActionSwap(await readTrailingActionFrames(page), {
             from: VOICE_MODE,
@@ -83,7 +84,7 @@ test.describe("Composer trailing action", () => {
 
           await recordTrailingActionFrames(page);
           await composer.press("Backspace");
-          await expect(composer).toHaveValue("");
+          await expectComposerText(composer, "");
           await page.waitForTimeout(TRAILING_ACTION_SETTLE_MS);
           expectTrailingActionSwap(await readTrailingActionFrames(page), {
             from: SEND,
