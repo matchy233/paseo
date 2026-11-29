@@ -69,6 +69,34 @@ describe("DefaultNpmGlobalPaseoCli", () => {
     await expect(cli.inspect()).resolves.toMatchObject({ isLinked: true });
   });
 
+  test("recognises a global install made from a tarball URL", async () => {
+    const install = createGlobalInstall({ linked: false });
+    const tarballUrl =
+      "https://github.com/matchy233/paseo/releases/download/v0.18.1-matchy.1/getpaseo-cli-0.18.1-matchy.1.tgz";
+    const npmLsJson = JSON.stringify({
+      name: "lib",
+      path: install.root,
+      dependencies: {
+        "@getpaseo/cli": {
+          version: "0.18.1-matchy.1",
+          resolved: tarballUrl,
+          path: install.packagePath,
+        },
+      },
+    });
+    const cli = new DefaultNpmGlobalPaseoCli(async () => ({
+      exitCode: 0,
+      stdout: npmLsJson,
+      stderr: "",
+    }));
+
+    await expect(cli.inspect()).resolves.toMatchObject({
+      version: "0.18.1-matchy.1",
+      packagePath: install.packagePath,
+      isLinked: false,
+    });
+  });
+
   test("inspects the npm global cli install with npm -g ls", async () => {
     const install = createGlobalInstall({ linked: false });
     const calls: CommandCall[] = [];
@@ -110,7 +138,7 @@ describe("DefaultNpmGlobalPaseoCli", () => {
       return { exitCode: 0, stdout: "changed 42 packages", stderr: "" };
     });
 
-    await expect(cli.installLatest()).resolves.toEqual({
+    await expect(cli.installLatest("@getpaseo/cli@latest")).resolves.toEqual({
       exitCode: 0,
       stdout: "changed 42 packages",
       stderr: "",

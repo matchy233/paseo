@@ -25,6 +25,7 @@ function createController(input: {
   updater: TestUpdater;
   daemonVersion?: string | null;
   desktopManaged?: boolean;
+  updateSource?: string;
 }): ControllerHarness {
   const emitted: SessionOutboundMessage[] = [];
   const restartIntents: RestartIntent[] = [];
@@ -32,6 +33,7 @@ function createController(input: {
     clientId: "client-1",
     daemonVersion: input.daemonVersion ?? "0.1.15",
     desktopManaged: input.desktopManaged,
+    updateSource: input.updateSource ?? "@getpaseo/cli@latest",
     emit: (msg) => {
       emitted.push(msg);
     },
@@ -86,6 +88,7 @@ describe("DaemonSelfUpdateSessionController", () => {
 
     expect(updateInput?.daemonVersion).toBe("0.1.15");
     expect(updateInput?.desktopManaged).toBe(false);
+    expect(updateInput?.updateSource).toBe("@getpaseo/cli@latest");
     expect(emitted).toEqual([
       {
         type: "daemon.update.progress",
@@ -195,6 +198,7 @@ test("self-update progress is request-owned through the final delivery boundary"
   const controller = new DaemonSelfUpdateSessionController({
     clientId: "safe-update",
     daemonVersion: "0.8.0",
+    updateSource: "@getpaseo/cli@latest",
     sessionLogger: createTestLogger(),
     emit: (message) => {
       delivery.reply(message);
