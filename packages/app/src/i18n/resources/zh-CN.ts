@@ -471,6 +471,12 @@ export const zhCN: TranslationResources = {
       reasonTailWindow: "超出窗口的早期历史",
       reasonCharBudget: "字符预算限制",
     },
+    // FORK(model-switch-divider)
+    modelSwitch: {
+      transition: "{{from}} → {{to}}",
+      accessibilityLabel: "模型已从 {{from}} 切换为 {{to}}",
+      defaultModel: "默认模型",
+    },
     compaction: {
       loading: "正在压缩...",
       auto: "上下文已自动压缩",
