@@ -4,10 +4,12 @@ import { Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui/button";
+import { getIsElectron } from "@/constants/platform";
 import {
   canBatchUpdateDaemon,
   type HostUpdateKind,
   resolveHostUpdateKind,
+  resolveLocalDaemon,
   updateSelectedDaemons,
 } from "@/hosts/batch-daemon-update";
 import { type DesktopAppUpdateRefusal, updateDesktopAppHost } from "@/hosts/desktop-app-update";
@@ -107,10 +109,10 @@ function useOutdatedHosts(): {
   const statuses = useHostRuntimeConnectionStatuses(ids);
   const latestDaemonVersion = useLatestDaemonRelease();
   const latestDesktopVersion = useLatestDesktopRelease();
-  const localDaemon = useLocalDaemonServerIdState();
   // Until the local server id is known, this app's own host could pass as a remote desktop host.
-  const localResolved = localDaemon.status === "resolved";
-  const localServerId = localDaemon.status === "resolved" ? localDaemon.serverId : null;
+  const localDaemon = resolveLocalDaemon(useLocalDaemonServerIdState(), getIsElectron());
+  const localResolved = localDaemon.known;
+  const localServerId = localDaemon.known ? localDaemon.serverId : null;
   // useShallow compares elements with Object.is, so return the stored references, not new objects.
   const serverInfos = useSessionStore(
     useShallow((state): (DaemonServerInfo | null)[] =>
