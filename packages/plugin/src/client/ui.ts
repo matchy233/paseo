@@ -104,6 +104,40 @@ export declare const ScrollView: ForwardRefExoticComponent<
 export declare function FlatList<Item>(
   props: FlatListProps<Item> & { ref?: Ref<NativeFlatList<Item>> },
 ): ReactElement;
+// FORK(plugin-draggable-list): supplied by the fork app's plugin UI runtime; undefined elsewhere.
+export interface DraggableListRenderItemInfo<Item> {
+  item: Item;
+  index: number;
+  /** The row is being dragged. */
+  isActive: boolean;
+}
+export interface DraggableListProps<Item> {
+  data: readonly Item[];
+  keyExtractor(item: Item, index: number): string;
+  renderItem(info: DraggableListRenderItemInfo<Item>): ReactElement;
+  /**
+   * The new order, and the key of the row the user moved. The list keeps showing this order
+   * until `data` arrives in a different order, so apply it.
+   */
+  onDragEnd(data: Item[], movedKey: string): void;
+  testID?: string;
+}
+/**
+ * A non-scrolling list whose rows drag by their `DraggableListHandle`: pointer or keyboard on web,
+ * a short hold on touch. Put it inside this kit's `ScrollView` so the page stops scrolling while a
+ * row drags.
+ */
+export declare function DraggableList<Item>(props: DraggableListProps<Item>): ReactElement;
+export interface DraggableListHandleProps {
+  /** Names the keyboard-reorderable handle on web. */
+  accessibilityLabel: string;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+  children: ReactNode;
+}
+/** The grip a `DraggableList` row is dragged by, rendered anywhere inside the row. */
+export declare const DraggableListHandle: ComponentType<DraggableListHandleProps>;
+
 /** Copies text to this client's clipboard. Rejects when copying is unavailable or denied. */
 export declare function copyText(text: string): Promise<void>;
 

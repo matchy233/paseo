@@ -1332,6 +1332,29 @@ import { Text } from "react-native";
 
 对于水平标签页，请把 `<ScrollView horizontal style={{ flexGrow: 0 }}>…</ScrollView>` 放在默认的 `Modal.Content` 中。让内容的垂直滚动仍由宿主负责。
 
+<!-- FORK(plugin-draggable-list) -->
+
+#### 让用户调整行的顺序 {#let-the-user-reorder-rows}
+
+在 Matchy fork 中，`@getpaseo/plugin/client/ui` 提供 `DraggableList` 和 `DraggableListHandle`，也就是 Paseo 自己的 Usage 卡片用来排序的列表。这个列表本身不滚动；把它放进本工具包的 `ScrollView` 里，拖动某一行时页面才会停止滚动。每一行通过它渲染的 `DraggableListHandle` 拖动：网页上用指针或键盘，触屏上短按住再拖。`onDragEnd(items, movedKey)` 给出新的顺序。把它保存下来（例如存进 `device` 范围的设置），再按这个顺序传入 `data`。如果你的插件包也会在官方 app 中运行，先检查 `typeof DraggableList === "function"`，不满足时用普通 `View` 渲染这些行。
+
+```tsx
+import { DraggableList, DraggableListHandle, Icon } from "@getpaseo/plugin/client/ui";
+
+<DraggableList
+  data={cards}
+  keyExtractor={(card) => card.key}
+  onDragEnd={(next) => saveOrder(next.map((card) => card.key))}
+  renderItem={({ item }) => (
+    <Card card={item}>
+      <DraggableListHandle accessibilityLabel={`Reorder ${item.title}`}>
+        <Icon name="GripVertical" size={14} />
+      </DraggableListHandle>
+    </Card>
+  )}
+/>;
+```
+
 ### 复制和粘贴 {#copy-and-paste}
 
 `copyText(text): Promise<void>` 写入运行应用的设备的剪贴板。请在用户操作中调用它，并在报告成功之前 await 它。如果平台拒绝复制或剪贴板不可用，它会 reject；浏览器权限和安全上下文要求仍然适用。
