@@ -72,6 +72,21 @@ describe("PersistedConfigSchema daemon browser tools config", () => {
   });
 });
 
+describe("PersistedConfigSchema daemon update source config", () => {
+  test("accepts an npm package spec update source", () => {
+    const parsed = PersistedConfigSchema.parse({
+      daemon: {
+        updateSource:
+          "https://github.com/matchy233/paseo/releases/download/v0.18.1-matchy.1/getpaseo-cli-0.18.1-matchy.1.tgz",
+      },
+    });
+
+    expect(parsed.daemon?.updateSource).toBe(
+      "https://github.com/matchy233/paseo/releases/download/v0.18.1-matchy.1/getpaseo-cli-0.18.1-matchy.1.tgz",
+    );
+  });
+});
+
 describe("PersistedConfigSchema daemon relay config", () => {
   test("accepts optional relay TLS setting", () => {
     const parsed = PersistedConfigSchema.parse({
