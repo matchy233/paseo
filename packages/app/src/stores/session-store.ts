@@ -302,6 +302,7 @@ export interface DaemonServerInfo {
   desktopAppReleaseChannel?: string;
   capabilities?: ServerCapabilities;
   features?: ServerInfoStatusPayload["features"];
+  daemonUpdateSource?: string;
 }
 
 export function toDaemonServerInfo(serverInfo: ServerInfoStatusPayload): DaemonServerInfo {
@@ -318,6 +319,9 @@ export function toDaemonServerInfo(serverInfo: ServerInfoStatusPayload): DaemonS
       : {}),
     ...(serverInfo.capabilities ? { capabilities: serverInfo.capabilities } : {}),
     ...(serverInfo.features ? { features: serverInfo.features } : {}),
+    ...(serverInfo.daemonUpdateSource !== undefined
+      ? { daemonUpdateSource: serverInfo.daemonUpdateSource }
+      : {}),
   };
 }
 
@@ -851,6 +855,10 @@ function areServerInfoFeaturesEqual(
   return JSON.stringify(current ?? null) === JSON.stringify(next ?? null);
 }
 
+function trimmedOrNull(value: string | null | undefined): string | null {
+  return value?.trim() || null;
+}
+
 function isSessionServerInfoUnchanged(input: {
   currentServerInfo: SessionState["serverInfo"] | undefined;
   nextHostname: string | null;
@@ -860,6 +868,7 @@ function isSessionServerInfoUnchanged(input: {
   nextDesktopAppReleaseChannel: string | undefined;
   nextCapabilities: ServerCapabilities | undefined;
   nextFeatures: ServerInfoStatusPayload["features"] | undefined;
+  nextDaemonUpdateSource: string | undefined;
   nextServerId: string;
 }): boolean {
   const {
@@ -873,17 +882,15 @@ function isSessionServerInfoUnchanged(input: {
     nextFeatures,
   } = input;
   if (!currentServerInfo || currentServerInfo.serverId !== input.nextServerId) return false;
-  const prevHostname = currentServerInfo.hostname?.trim() || null;
-  const prevVersion = currentServerInfo.version?.trim() || null;
-  const prevMachineKind = currentServerInfo.machineKind?.trim() || null;
   return (
-    prevHostname === nextHostname &&
-    prevVersion === nextVersion &&
-    prevMachineKind === nextMachineKind &&
+    trimmedOrNull(currentServerInfo.hostname) === nextHostname &&
+    trimmedOrNull(currentServerInfo.version) === nextVersion &&
+    trimmedOrNull(currentServerInfo.machineKind) === nextMachineKind &&
     currentServerInfo.desktopManaged === nextDesktopManaged &&
     currentServerInfo.desktopAppReleaseChannel === nextDesktopAppReleaseChannel &&
     areServerCapabilitiesEqual(currentServerInfo.capabilities, nextCapabilities) &&
-    areServerInfoFeaturesEqual(currentServerInfo.features, nextFeatures)
+    areServerInfoFeaturesEqual(currentServerInfo.features, nextFeatures) &&
+    currentServerInfo.daemonUpdateSource === input.nextDaemonUpdateSource
   );
 }
 
@@ -1035,6 +1042,7 @@ export const useSessionStore = create<SessionStore>()(
               nextDesktopAppReleaseChannel,
               nextCapabilities,
               nextFeatures,
+              nextDaemonUpdateSource: info.daemonUpdateSource,
               nextServerId: info.serverId,
             })
           ) {
@@ -1060,6 +1068,9 @@ export const useSessionStore = create<SessionStore>()(
                     : {}),
                   ...(nextCapabilities ? { capabilities: nextCapabilities } : {}),
                   ...(nextFeatures ? { features: nextFeatures } : {}),
+                  ...(info.daemonUpdateSource !== undefined
+                    ? { daemonUpdateSource: info.daemonUpdateSource }
+                    : {}),
                 },
               },
             },
