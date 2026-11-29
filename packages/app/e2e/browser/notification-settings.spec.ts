@@ -14,6 +14,9 @@ import {
   setNotificationSwitch,
   setPluginNotificationSwitch,
 } from "../support/helpers/notification-settings";
+import { getE2EDaemonPort } from "../support/helpers/daemon-port";
+import { waitForConnectedHost } from "../support/helpers/hosts";
+import { getServerId } from "../support/helpers/server-id";
 import { copyPluginExample } from "../support/helpers/plugin-fixture";
 import { seedWorkspace, type SeedDaemonClient } from "../support/helpers/seed-client";
 
@@ -65,11 +68,9 @@ test.describe("Settings → Notifications and OS notification filtering", () => 
 
       await test.step("renders Settings → Notifications with expected out-of-the-box defaults", async () => {
         await expectDefaultNotificationSettings(page);
-        await expect(
-          page.getByText("Installed plugins appear here so you can mute them individually", {
-            exact: true,
-          }),
-        ).toBeVisible();
+        // The fork bundles the cost-usage plugin, so the plugin list is never empty.
+        await expect(page.getByTestId("notifications-plugins-empty")).toHaveCount(0);
+        await expect(page.getByTestId("notifications-plugin-switch-cost-usage")).toBeVisible();
       });
 
       await test.step("default preferences suppress finished turn notifications while delivering permission and error notifications", async () => {
@@ -108,6 +109,15 @@ test.describe("Settings → Notifications and OS notification filtering", () => 
       await test.step("enabling Agent finished persists across page reload and allows finished notifications", async () => {
         await setNotificationSwitch(page, "Agent finished", true);
         await page.reload();
+        // A turn that finishes before the reloaded app reconnects is never announced to it, and
+        // only the workspace sidebar shows the connection.
+        await gotoAppShell(page);
+        await waitForConnectedHost(page, {
+          serverId: getServerId(),
+          endpoint: `localhost:${getE2EDaemonPort()}`,
+        });
+        await openSettings(page);
+        await openNotificationSettings(page);
         await expectNotificationSwitchState(page, "Agent finished", {
           checked: true,
           disabled: false,
