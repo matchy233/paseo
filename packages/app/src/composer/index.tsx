@@ -176,11 +176,6 @@ import { ComposerInputProvider, type ComposerInput } from "@/composer/session";
 import type { ComposerFocusOptions } from "@/composer/model";
 import { useRetainedPanelActive } from "@/components/retained-panel";
 import { insertAtSelection } from "@/composer/insert-text";
-import {
-  countImageAttachments,
-  insertImageReferences,
-  removeImageReference,
-} from "@/composer/attachments/image-references";
 import { composerWorkspaceAttachment } from "@/composer/attachments/workspace";
 import { useWorkspaceAttachmentsForScopes } from "@/attachments/workspace-attachments-store";
 import { droppedItemsToSelectedFiles } from "@/composer/attachments/drop";
@@ -1710,22 +1705,12 @@ function ComposerContentImpl({
 
   const addImages = useCallback(
     (images: ImageAttachment[]) => {
-      if (images.length === 0) return;
-      const input = messageInputRef.current;
-      if (isWeb && input) {
-        const next = insertImageReferences(
-          input.getInputSnapshot(),
-          countImageAttachments(selectedAttachments) + 1,
-          images.length,
-        );
-        input.replaceText(next.text, next.selection);
-      }
       setSelectedAttachments((prev) => [
         ...prev,
         ...images.map((metadata) => ({ kind: "image" as const, metadata })),
       ]);
     },
-    [selectedAttachments, setSelectedAttachments],
+    [setSelectedAttachments],
   );
 
   const addFiles = useCallback(
@@ -2155,15 +2140,6 @@ function ComposerContentImpl({
 
   const handleRemoveAttachment = useCallback(
     (index: number) => {
-      const input = messageInputRef.current;
-      if (isWeb && input && selectedAttachments[index]?.kind === "image") {
-        const snapshot = input.getInputSnapshot();
-        const next = removeImageReference(
-          snapshot,
-          countImageAttachments(selectedAttachments.slice(0, index)) + 1,
-        );
-        if (next.text !== snapshot.text) input.replaceText(next.text, next.selection);
-      }
       forgeAutoAttachRef.current?.markForgeAttachmentRemoved(selectedAttachments[index]);
       const didRemoveWorkspaceAttachment = removeAttachment({
         selectedAttachments,
