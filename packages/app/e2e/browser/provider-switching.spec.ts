@@ -154,20 +154,15 @@ async function stageDirectProviderCompact(page: Page): Promise<void> {
   await page.getByTestId("combined-model-selector").filter({ visible: true }).first().click();
   await expect(page.getByTestId("agent-controls-model")).toBeVisible({ timeout: 30_000 });
   await page.getByTestId("agent-controls-model").click();
-  const browserSheet = page.getByTestId("agent-controls-model-browser-sheet");
-  const browserViewport = page.getByTestId("agent-controls-model-browser-viewport");
-  await expect(browserViewport).toBeVisible({ timeout: 30_000 });
-  const backButton = browserSheet.getByTestId("sheet-header-back");
-  if (await backButton.isVisible()) {
-    await backButton.click();
+  const modelPage = page.getByTestId("mobile-model-page");
+  await expect(modelPage).toBeVisible({ timeout: 30_000 });
+  await modelPage.getByTestId(`model-provider-${DIRECT_PROVIDER.id}`).click();
+  await modelPage.getByTestId(`model-row-${DIRECT_PROVIDER.id}-${DIRECT_PROVIDER.modelId}`).click();
+  await expect(modelPage).toHaveCount(0, { timeout: 30_000 });
+  const closeButton = page.getByRole("button", { name: "Close", exact: true }).last();
+  if (await closeButton.isVisible()) {
+    await closeButton.click();
   }
-  await browserViewport.getByTestId(`model-provider-${DIRECT_PROVIDER.id}`).click();
-  await browserViewport
-    .getByTestId(`model-row-${DIRECT_PROVIDER.id}-${DIRECT_PROVIDER.modelId}`)
-    .click();
-  await expect(browserViewport).toHaveCount(0, { timeout: 30_000 });
-  // Dismiss the outer agent-controls sheet so the composer and banner are ready to submit.
-  await page.getByRole("button", { name: "Close", exact: true }).last().click();
   await expect(page.getByTestId("agent-controls-model")).toHaveCount(0, { timeout: 30_000 });
   await expect(page.getByTestId("staged-provider-switch-banner")).toBeVisible({ timeout: 30_000 });
 }
