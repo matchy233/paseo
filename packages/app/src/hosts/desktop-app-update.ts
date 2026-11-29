@@ -35,6 +35,25 @@ function defaultSleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function waitForNewVersion(deps: {
+  previous: string | null;
+  readVersion(): string | null;
+  describeFailure(): string | null;
+  timeoutMessage: string;
+  now(): number;
+  sleep(ms: number): Promise<void>;
+}): Promise<{ workerVersion: string }> {
+  const startedAt = deps.now();
+  while (deps.now() - startedAt < DESKTOP_APP_UPDATE_TIMEOUT_MS) {
+    const failure = deps.describeFailure();
+    if (failure !== null) throw new Error(failure);
+    const version = deps.readVersion();
+    if (version !== null && version !== deps.previous) return { workerVersion: version };
+    await deps.sleep(POLL_INTERVAL_MS);
+  }
+  throw new Error(deps.timeoutMessage);
+}
+
 export async function updateDesktopAppHost(deps: {
   requestUpdate(): Promise<DesktopAppUpdateResult>;
   readVersion(): string | null;
@@ -58,14 +77,14 @@ export async function updateDesktopAppHost(deps: {
     const refusal = resolveDesktopAppUpdateRefusal(result);
     if (refusal !== null) throw new Error(deps.describeRefusal(refusal, result.error));
 
-    const startedAt = now();
-    while (now() - startedAt < DESKTOP_APP_UPDATE_TIMEOUT_MS) {
-      if (failure !== null) throw new Error(deps.describeRefusal("failed", failure));
-      const version = deps.readVersion();
-      if (version !== null && version !== previous) return { workerVersion: version };
-      await sleep(POLL_INTERVAL_MS);
-    }
-    throw new Error(deps.timeoutMessage);
+    return await waitForNewVersion({
+      previous,
+      readVersion: deps.readVersion,
+      describeFailure: () => (failure === null ? null : deps.describeRefusal("failed", failure)),
+      timeoutMessage: deps.timeoutMessage,
+      now,
+      sleep,
+    });
   } finally {
     unfollow?.();
   }
