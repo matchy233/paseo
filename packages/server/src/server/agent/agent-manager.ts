@@ -74,12 +74,15 @@ import {
   type ListImportableSessionsOptions,
   type ProviderSwitchContextSummary,
   type ProviderSwitchTimelineItem,
+  type ModelSwitchTimelineItem,
   RewindAppliedError,
   RewindNotAppliedError,
 } from "./agent-sdk-types.js";
 import { buildArchivedAgentRecord, type ArchivedStoredAgentRecord } from "./agent-archive.js";
 import type { JsonValue, ProviderOptions, UploadedImage } from "@getpaseo/protocol/agent-types";
-import { toStoredAgentRecord } from "./agent-projections.js";
+import { resolveEffectiveThinkingOptionId, toStoredAgentRecord } from "./agent-projections.js";
+// FORK(model-switch-divider)
+import { modelSwitchSince, type ModelSelection, type TurnModelSelection } from "./model-switch.js";
 import { sanitizeAgentMetrics, withModelMetric } from "./agent-metrics.js";
 import {
   applyProviderOptionsPatch,
@@ -810,6 +813,8 @@ interface ManagedAgentBase {
   labels: Record<string, string>;
   /** Plugin-owned data. Paseo persists and forwards it and never reads a key. */
   metadata: AgentMetadata;
+  // FORK(model-switch-divider): unset until a turn starts in this process; storage keeps the last one.
+  lastTurnModelSelection?: TurnModelSelection;
 }
 
 type ManagedAgentWithSession = ManagedAgentBase & {
@@ -1231,6 +1236,22 @@ function buildSwitchTargetSessionConfig(
     ...(source.internal ? { internal: true } : {}),
     ...(source.persistedTitle ? { title: source.persistedTitle } : {}),
   });
+}
+
+// FORK(model-switch-divider)
+function currentModelSelection(agent: ManagedAgent): ModelSelection {
+  return {
+    model: agent.config.model ?? agent.runtimeInfo?.model ?? null,
+    thinkingOptionId: resolveEffectiveThinkingOptionId({
+      runtimeInfo: agent.runtimeInfo,
+      configuredThinkingOptionId: agent.config.thinkingOptionId,
+    }),
+  };
+}
+
+interface TurnModelSwitch {
+  item: ModelSwitchTimelineItem | null;
+  selection: TurnModelSelection;
 }
 
 function buildInitialRegisterPersistOptions(
@@ -4989,6 +5010,47 @@ export class AgentManager {
     return prependHandoffAttachment(prompt, handoff.attachment);
   }
 
+  // FORK(model-switch-divider)
+  private recordTurnModelSwitch(agent: ActiveManagedAgent, modelSwitch: TurnModelSwitch | null) {
+    if (!modelSwitch) return;
+    agent.lastTurnModelSelection = modelSwitch.selection;
+    if (!modelSwitch.item) return;
+    this.trackTimelineWrite(
+      agent.id,
+      this.recordAndDispatchTimelineItem(agent.id, modelSwitch.item, agent.provider),
+    );
+  }
+
+  // FORK(model-switch-divider)
+  private async resolveTurnModelSwitch(
+    agent: ActiveManagedAgent,
+    options: AgentRunOptions | undefined,
+  ): Promise<TurnModelSwitch | null> {
+    const messageId = options?.clientMessageId;
+    if (!messageId) return null;
+    const next = currentModelSelection(agent);
+    const selection: TurnModelSelection = { ...next, messageId };
+    const previous =
+      agent.lastTurnModelSelection ??
+      (this.registry ? (await this.registry.get(agent.id))?.lastTurnModelSelection : undefined);
+    if (!previous) return { item: null, selection };
+    const { head, rows } = await this.timeline.readPrompts({ agentId: agent.id });
+    const activeSegmentPromptIds = new Set<string>();
+    for (const row of rows) {
+      if (row.seqStart <= head.activeSegmentStartSeq || row.rejected) continue;
+      if (row.item.type === "user_message" && row.item.messageId) {
+        activeSegmentPromptIds.add(row.item.messageId);
+      }
+    }
+    const item = modelSwitchSince({
+      provider: agent.provider,
+      previous,
+      next,
+      activeSegmentPromptIds,
+    });
+    return { item, selection };
+  }
+
   private trackPendingSubmittedPrompt(
     options: AgentRunOptions | undefined,
     effectivePrompt: AgentPromptInput,
@@ -5013,7 +5075,11 @@ export class AgentManager {
     prompt: AgentPromptInput;
     options?: AgentPromptSubmissionOptions;
     promptStart?: ForegroundPromptStart;
-  }): Promise<{ turnId: string; effectivePrompt: AgentPromptInput } | null> {
+  }): Promise<{
+    turnId: string;
+    effectivePrompt: AgentPromptInput;
+    modelSwitch: TurnModelSwitch | null;
+  } | null> {
     const { agent, agentId, pendingRun, prompt, options, promptStart } = params;
     if (promptStart?.admit?.() === false) {
       this.runs.settleForegroundRun(agentId, pendingRun.token);
@@ -5024,13 +5090,15 @@ export class AgentManager {
       // A rewind still open from an earlier failure must settle before the conversation moves on.
       await this.settleOpenRewind(agent, { judge: false });
       effectivePrompt = await this.maybeAttachEmptySegmentHandoff(agent, prompt);
+      // FORK(model-switch-divider)
+      const modelSwitch = await this.resolveTurnModelSwitch(agent, options);
       this.trackPendingSubmittedPrompt(options, effectivePrompt);
       const result = await agent.session.startTurn(effectivePrompt, toProviderRunOptions(options));
       if (pendingRun.settled) {
         this.clearPendingSubmittedPrompt(options);
         throw new Error(`Agent ${agentId} run was canceled before its turn started`);
       }
-      return { turnId: result.turnId, effectivePrompt };
+      return { turnId: result.turnId, effectivePrompt, modelSwitch };
     } catch (error) {
       this.clearPendingSubmittedPrompt(options);
       if (error instanceof AgentTurnStartCanceledError) {
@@ -5271,7 +5339,7 @@ export class AgentManager {
         yield canceledEvent;
         return;
       }
-      const { turnId, effectivePrompt } = startedTurn;
+      const { turnId, effectivePrompt, modelSwitch } = startedTurn;
 
       agent.pendingTurnClaim = null;
       const turnStartedAt = new Date();
@@ -5281,6 +5349,7 @@ export class AgentManager {
       agent.lifecycle = "running";
       this.touchUpdatedAt(agent);
       const submittedPromptReady = this.publishAcceptedForegroundStart({
+        modelSwitch,
         agent,
         pendingRun,
         effectivePrompt,
@@ -5332,6 +5401,7 @@ export class AgentManager {
   }
 
   private publishAcceptedForegroundStart(params: {
+    modelSwitch: TurnModelSwitch | null;
     agent: ActiveManagedAgent;
     pendingRun: PendingForegroundRun;
     effectivePrompt: AgentPromptInput;
@@ -5354,6 +5424,7 @@ export class AgentManager {
     if (options?.clientMessageId && options.publishPromptBeforeTurnStart) {
       // Queued dispatches publish canonical user_message(s) before turn_started and before
       // settling promptStart.started so queue removal never overtakes a slow timeline write.
+      this.recordTurnModelSwitch(agent, params.modelSwitch);
       submittedPromptReady = this.publishAcceptedPromptAndTurnStart({
         agent,
         effectivePrompt,
@@ -5370,6 +5441,7 @@ export class AgentManager {
         { type: "turn_started", provider: agent.provider, turnId },
         { timestamp: turnStartedAt.toISOString() },
       );
+      this.recordTurnModelSwitch(agent, params.modelSwitch);
       if (options?.clientMessageId) {
         this.publishAcceptedPromptInBackground({
           agent,
