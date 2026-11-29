@@ -1,16 +1,24 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-const CHANGELOG_SOURCE_URL = "https://raw.githubusercontent.com/getpaseo/paseo/main/CHANGELOG.md";
+const FORK_RELEASES_URL = /^https:\/\/api\.github\.com\/repos\/matchy233\/paseo\/releases(?:\?|$)/;
+
+export interface ForkRelease {
+  tag_name: string;
+  published_at: string;
+  body: string;
+  prerelease?: boolean;
+  draft?: boolean;
+}
 
 /**
- * Serves a changelog to the app instead of the repository's.
+ * Serves the fork's GitHub releases to the app, which is where What's new reads from.
  *
- * The sheet renders whatever the document contains, so a fixture is how a test
- * states which authoring shapes it cares about.
+ * A release's notes are the markdown body GitHub stores for it, so a fixture states which
+ * authoring shapes a test cares about.
  */
-export async function serveChangelog(page: Page, lines: string[]): Promise<void> {
-  await page.route(CHANGELOG_SOURCE_URL, (route) =>
-    route.fulfill({ status: 200, contentType: "text/plain", body: lines.join("\n") }),
+export async function serveForkReleases(page: Page, releases: ForkRelease[]): Promise<void> {
+  await page.route(FORK_RELEASES_URL, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", json: releases }),
   );
 }
 
@@ -26,19 +34,4 @@ export async function openWhatsNew(page: Page): Promise<Locator> {
 
 export function release(sheet: Locator, version: string): Locator {
   return sheet.getByTestId(`changelog-release-${version}`);
-}
-
-/** The one control a release with highlights has for its sections, in either state. */
-export function allChangesToggle(entry: Locator): Locator {
-  return entry.getByRole("button", { name: /^(Show|Hide) all changes$/ });
-}
-
-export async function showAllChanges(entry: Locator): Promise<void> {
-  await entry.getByRole("button", { name: "Show all changes" }).click();
-  await expect(entry.getByRole("button", { name: "Hide all changes" })).toBeVisible();
-}
-
-export async function hideAllChanges(entry: Locator): Promise<void> {
-  await entry.getByRole("button", { name: "Hide all changes" }).click();
-  await expect(entry.getByRole("button", { name: "Show all changes" })).toBeVisible();
 }
