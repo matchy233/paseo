@@ -100,6 +100,12 @@ export function createAgentCommand(): Command {
       .description("Update an agent's settings or metadata")
       .argument("<id>", "Agent ID (or prefix)")
       .option("--name <name>", "Update the agent's display name")
+      .option(
+        "--provider <provider>",
+        "Switch an idle agent to another provider in place, or provider/model (e.g. codex/gpt-5.4)",
+      )
+      .option("--model <model>", "Update the agent's model")
+      .option("--mode <mode>", "Update the agent's mode")
       .option("--thinking <id>", "Update the agent's thinking option ID")
       .option(
         "--label <label>",
