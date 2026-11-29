@@ -477,6 +477,12 @@ export const ru: TranslationResources = {
       reasonTailWindow: "более ранняя история вне окна",
       reasonCharBudget: "лимит символов",
     },
+    // FORK(model-switch-divider)
+    modelSwitch: {
+      transition: "{{from}} → {{to}}",
+      accessibilityLabel: "Модель изменена с {{from}} на {{to}}",
+      defaultModel: "Модель по умолчанию",
+    },
     compaction: {
       loading: "Сжатие контекста...",
       auto: "Контекст сжат автоматически",
