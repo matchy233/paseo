@@ -300,7 +300,7 @@ export async function installDesktopRuntime(
         on: (event: string, handler: (payload: unknown) => void) => Promise<() => void>;
       };
       editor?: {
-        listTargets: () => Promise<DesktopEditorTargetConfig[]>;
+        listTargets: (input?: { remote?: boolean }) => Promise<DesktopEditorTargetConfig[]>;
         openTarget: (input: DesktopEditorOpenRecord) => Promise<void>;
       };
     } = {
@@ -379,7 +379,9 @@ export async function installDesktopRuntime(
 
     if (cfg.editorTargets) {
       desktopBridge.editor = {
-        listTargets: async () => cfg.editorTargets ?? [],
+        // FORK(matchy-remote-editor): like the desktop app, a remote workspace lists editors only.
+        listTargets: async (input) =>
+          (cfg.editorTargets ?? []).filter((target) => !input?.remote || target.kind === "editor"),
         openTarget: async (input: DesktopEditorOpenRecord) => {
           await window.__recordDesktopEditorOpen?.(input);
         },
