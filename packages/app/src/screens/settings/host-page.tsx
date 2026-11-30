@@ -55,9 +55,10 @@ import { useSessionStore } from "@/stores/session-store";
 import { settingsStyles } from "@/styles/settings";
 import type { HostConnection, HostProfile } from "@/types/host-connection";
 import { confirmDialog } from "@/utils/confirm-dialog";
-// FORK(host-update-indicator): remote hosts compare with npm latest, not the -matchy.N app version
-import { shouldOfferDaemonUpdate } from "@/hosts/batch-daemon-update";
+// FORK(host-update-indicator): remote hosts compare with their update source's release, not the app version
+import { resolveLatestDaemonVersion, shouldOfferDaemonUpdate } from "@/hosts/batch-daemon-update";
 import { useLatestDaemonRelease } from "@/hosts/latest-daemon-release";
+import { useLatestDesktopReleases } from "@/hosts/latest-desktop-release";
 import { resolveAppVersion } from "@/utils/app-version";
 import { formatConnectionStatus, getConnectionStatusTone } from "@/utils/daemons";
 import { HostRefusalAlert } from "@/hosts/host-refusal-alert";
@@ -616,7 +617,15 @@ function UpdateDaemonCard({ host }: { host: HostProfile }) {
   );
 
   const appVersion = resolveAppVersion();
-  const latestVersion = useLatestDaemonRelease();
+  const updateSource = useSessionStore(
+    (state) => state.sessions[host.serverId]?.serverInfo?.daemonUpdateSource,
+  );
+  const latestNpmVersion = useLatestDaemonRelease();
+  const latestForkVersion = useLatestDesktopReleases().stable;
+  const latestVersion = resolveLatestDaemonVersion(updateSource, {
+    npm: latestNpmVersion,
+    forkRelease: latestForkVersion,
+  });
 
   useEffect(() => {
     return () => {
