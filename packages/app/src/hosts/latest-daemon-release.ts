@@ -1,7 +1,7 @@
 import { useFetchQuery } from "@/data/query";
 import valid from "semver/functions/valid.js";
 
-// Remote hosts run the official npm package, and the daemon cannot report its newest release.
+// The daemon cannot report its newest release, so the app asks npm for hosts that update from there.
 const LATEST_DAEMON_RELEASE_URL = "https://registry.npmjs.org/@getpaseo/cli/latest";
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 
