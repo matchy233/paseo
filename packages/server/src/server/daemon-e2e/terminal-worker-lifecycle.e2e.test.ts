@@ -16,6 +16,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { DaemonClient } from "../test-utils/daemon-client.js";
 import { resolveDaemonVersion } from "../daemon-version.js";
+import { defaultDaemonUpdateSource } from "../daemon-update-source.js";
 import { readDaemonInstance, stopDaemonInstance } from "../daemon-instance.js";
 import { currentBootId } from "../pid-lock.js";
 import { resolveTerminalWorkerSocketPath } from "../../terminal/terminal-worker-socket-path.js";
@@ -428,7 +429,7 @@ describe("terminals across daemon restarts", { timeout: 240_000 }, () => {
 const has = (...tokens) => tokens.every((token) => args.includes(token));
 if (has("-g", "ls", "@getpaseo/cli", "--json", "--depth=0", "--long")) {
   process.stdout.write(${JSON.stringify(listing)} + "\\n");
-} else if (args[0] === "install" && has("-g", "@getpaseo/cli@latest")) {
+} else if (args[0] === "install" && has("-g", ${JSON.stringify(defaultDaemonUpdateSource())})) {
   // The installed version is already the running one: nothing to do.
 } else {
   process.stderr.write("unexpected npm call: " + args.join(" ") + "\\n");
