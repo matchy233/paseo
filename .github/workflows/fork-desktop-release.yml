@@ -87,17 +87,38 @@ jobs:
           Copy-Item -LiteralPath "$releaseDir/$installer", "$releaseDir/$installer.blockmap", "$releaseDir/latest.yml" -Destination fork-desktop-artifact/release
           Copy-Item -LiteralPath "$releaseDir/win-unpacked/resources/app-update.yml" -Destination fork-desktop-artifact
 
-      - name: Pack and stage the CLI tarball
+      - name: Build the server and CLI packages
+        run: npm run build:server
+
+      - name: Pack and stage the fork package tarballs
         shell: pwsh
+        env:
+          FORK_VERSION: ${{ steps.metadata.outputs.version }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          npm pack --workspace=@getpaseo/cli --pack-destination ./fork-desktop-artifact/release | Out-Host
-          $tarballs = Get-ChildItem ./fork-desktop-artifact/release -Filter *.tgz
-          if ($tarballs.Count -ne 1) {
-            throw "Expected exactly one CLI tarball, found $($tarballs.Count)"
+          node scripts/fork/pack-cli-tarballs.mjs --base-url "https://github.com/matchy233/paseo/releases/download/v$env:FORK_VERSION"
+
+      - name: Verify the CLI tarball installs
+        shell: pwsh
+        env:
+          FORK_VERSION: ${{ steps.metadata.outputs.version }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $checkDir = Join-Path $env:RUNNER_TEMP "fork-cli-install-check"
+          if (Test-Path $checkDir) { Remove-Item -Recurse -Force $checkDir }
+          New-Item -ItemType Directory -Path $checkDir | Out-Null
+          $baseUrl = "file://" + ($checkDir -replace '\\', '/')
+          node scripts/fork/pack-cli-tarballs.mjs --base-url $baseUrl --output $checkDir
+          npm install -g --prefix $checkDir --no-audit --no-fund "$checkDir/paseo-cli.tgz"
+          if ($LASTEXITCODE -ne 0) { throw "npm install -g of the CLI tarball failed" }
+          $listing = npm ls -g @getpaseo/cli --json --prefix $checkDir
+          if ($LASTEXITCODE -ne 0) { throw "npm ls -g of the installed CLI failed" }
+          $installed = ($listing | ConvertFrom-Json).dependencies.'@getpaseo/cli'
+          if ($installed.version -ne $env:FORK_VERSION) {
+            throw "Installed CLI version $($installed.version) does not match $env:FORK_VERSION"
           }
-          Move-Item -LiteralPath $tarballs[0].FullName -Destination ./fork-desktop-artifact/release/paseo-cli.tgz
-          Write-Host "Staged paseo-cli.tgz"
+          & "$checkDir/paseo.cmd" --version
+          if ($LASTEXITCODE -ne 0) { throw "paseo --version failed" }
 
       - name: Upload Windows x64 build
         uses: actions/upload-artifact@v6
