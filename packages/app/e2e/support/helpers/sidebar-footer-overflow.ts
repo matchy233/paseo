@@ -17,12 +17,16 @@ const FOOTER_LINE_TEST_IDS = [
 const GEOMETRY_TOLERANCE = 0.01;
 
 /**
- * The footer shows its update action only while a host runs an older daemon than npm's latest
- * release, so pretend a newer one exists. Call before the app loads.
+ * The footer shows its update action only while a host runs an older daemon than the latest
+ * release of its update source, so pretend a newer one exists. Call before the app loads.
  */
 export async function routeNewerDaemonRelease(page: Page): Promise<void> {
   await page.route("https://registry.npmjs.org/@getpaseo/cli/latest", (route) =>
     route.fulfill({ json: { version: "999.0.0" } }),
+  );
+  // FORK(matchy-cli-update-source): the daemon's default source is the fork's GitHub release.
+  await page.route("https://api.github.com/repos/matchy233/paseo/releases/latest", (route) =>
+    route.fulfill({ json: { tag_name: "v999.0.0" } }),
   );
 }
 
