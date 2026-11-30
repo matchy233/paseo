@@ -1,2 +1,4 @@
 packages/app/gpui/package-lock.json linguist-generated
 packages/app/gpui/desktop/Cargo.lock linguist-generated
+# zsh cannot parse CRLF, and the Windows release runner packages these files for Linux hosts.
+packages/server/src/terminal/shell-integration/** text eol=lf
