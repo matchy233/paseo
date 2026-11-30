@@ -3,6 +3,7 @@ import {
   canBatchUpdateDaemon,
   isDaemonBehind,
   resolveHostUpdate,
+  resolveLatestDaemonVersion,
   resolveLocalDaemon,
   shouldOfferDaemonUpdate,
   updateSelectedDaemons,
@@ -16,7 +17,7 @@ const desktopHost = {
     features: { desktopAppUpdate: true },
   },
   isLocalDaemon: false,
-  latestDaemonVersion: "0.18.1",
+  latestDaemonReleases: { npm: "0.18.1", forkRelease: "0.18.1-matchy.3" },
   desktopReleases: { stable: "0.18.1-matchy.3", beta: "0.18.1-matchy.3" },
 } as const;
 
@@ -81,11 +82,12 @@ test("an npm host is still compared with the npm release only", () => {
     serverInfo: { version: "0.17.6", features: { daemonSelfUpdate: true } },
   };
   const daemonUpdate = { kind: "daemon", latest: "0.18.1" };
+  const npmLatest = (npm: string | null) => ({ ...desktopHost.latestDaemonReleases, npm });
   expect(resolveHostUpdate(npmHost)).toEqual(daemonUpdate);
   expect(resolveHostUpdate({ ...npmHost, desktopReleases: null })).toEqual(daemonUpdate);
   expect(resolveHostUpdate({ ...npmHost, isLocalDaemon: true })).toEqual(daemonUpdate);
-  expect(resolveHostUpdate({ ...npmHost, latestDaemonVersion: "0.17.6" })).toBeNull();
-  expect(resolveHostUpdate({ ...npmHost, latestDaemonVersion: null })).toBeNull();
+  expect(resolveHostUpdate({ ...npmHost, latestDaemonReleases: npmLatest("0.17.6") })).toBeNull();
+  expect(resolveHostUpdate({ ...npmHost, latestDaemonReleases: npmLatest(null) })).toBeNull();
 });
 
 test("only connected hosts that support self-update qualify", () => {
@@ -167,4 +169,62 @@ test("the local daemon is known only once its id is loaded, and on the desktop a
     known: true,
     serverId: null,
   });
+});
+
+test("an npm host is compared with the release of the update source it reports", () => {
+  const latest = { npm: "0.18.1", forkRelease: "0.18.1-matchy.3" };
+  const forkRelease = "https://github.com/matchy233/paseo/releases";
+  expect(resolveLatestDaemonVersion(undefined, latest)).toBe("0.18.1");
+  expect(resolveLatestDaemonVersion("@getpaseo/cli@latest", latest)).toBe("0.18.1");
+  expect(resolveLatestDaemonVersion(`${forkRelease}/latest/download/paseo-cli.tgz`, latest)).toBe(
+    "0.18.1-matchy.3",
+  );
+  expect(
+    resolveLatestDaemonVersion(
+      `${forkRelease}/download/v0.18.1-matchy.2/getpaseo-cli-0.18.1-matchy.2.tgz`,
+      latest,
+    ),
+  ).toBe("0.18.1-matchy.3");
+  expect(
+    resolveLatestDaemonVersion(`${forkRelease}/latest/download/paseo-cli.tgz`, {
+      ...latest,
+      forkRelease: null,
+    }),
+  ).toBeNull();
+});
+
+test("an update source the app cannot read a latest release for offers no update", () => {
+  const latest = { npm: "0.18.1", forkRelease: "0.18.1-matchy.3" };
+  for (const source of [
+    "https://example.com/paseo-cli.tgz",
+    "https://github.com/getpaseo/paseo/releases/latest/download/paseo-cli.tgz",
+    "https://github.com/matchy233/paseo.git",
+    "http://github.com/matchy233/paseo/releases/latest/download/paseo-cli.tgz",
+    "git+https://github.com/matchy233/paseo.git",
+    "github:matchy233/paseo",
+    "file:/opt/paseo-cli.tgz",
+  ]) {
+    expect(resolveLatestDaemonVersion(source, latest)).toBeNull();
+  }
+});
+
+test("a host's update targets the latest release of the source it reports", () => {
+  const forkSource = "https://github.com/matchy233/paseo/releases/latest/download/paseo-cli.tgz";
+  const npmHostAt = (version: string, daemonUpdateSource?: string) => ({
+    ...desktopHost,
+    serverInfo: { version, features: { daemonSelfUpdate: true }, daemonUpdateSource },
+  });
+  expect(resolveHostUpdate(npmHostAt("0.17.6"))).toEqual({ kind: "daemon", latest: "0.18.1" });
+  expect(resolveHostUpdate(npmHostAt("0.18.1-matchy.2", forkSource))).toEqual({
+    kind: "daemon",
+    latest: "0.18.1-matchy.3",
+  });
+  expect(resolveHostUpdate(npmHostAt("0.18.1-matchy.3", forkSource))).toBeNull();
+  expect(resolveHostUpdate(npmHostAt("0.17.6", "https://example.com/paseo-cli.tgz"))).toBeNull();
+  expect(
+    resolveHostUpdate({
+      ...desktopHost,
+      latestDaemonReleases: { npm: "0.18.1", forkRelease: null },
+    }),
+  ).toEqual(desktopUpdate("0.18.1-matchy.3"));
 });
