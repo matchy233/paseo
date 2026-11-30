@@ -18,8 +18,9 @@ Download `fork-desktop-windows-x64` from the run. Check these files before publi
 - `release/latest.yml` has the fork version and `rolloutHours: 0`. Its `path` and `files` point
   to the installer, and its SHA-512 matches the installer.
 - `app-update.yml` has `provider: github`, `owner: matchy233`, `repo: paseo`, and `channel: latest`.
-- `release/paseo-cli.tgz` is present; it is the fork CLI tarball that remote hosts install from
-  the sidebar's **Update** action.
+- `release/paseo-cli.tgz`, `paseo-server.tgz`, `paseo-client.tgz`, `paseo-protocol.tgz`, and
+  `paseo-plugin.tgz` are present. `paseo-cli.tgz` is the one remote hosts install from the
+  sidebar's **Update** action.
 
 Once the dry run passes, run the same command with `-f publish=true` while `matchy` still points to
 the checked commit, and pass the release notes as `notes`. The workflow uploads the installer,
@@ -81,8 +82,14 @@ Beta install gets betas and stable releases alike. The fork maps Beta to electro
 channel skips every tag whose first prerelease identifier is not `alpha` or `beta`, which is every
 fork tag.
 
-The build also packs `packages/cli` and uploads it to the same release as `paseo-cli.tgz`. The
-name is fixed across releases, so the daemon's default update source
+The build packs every publishable internal package the fork changed since the upstream `vX.Y.Z`
+tag and uploads each as a fixed-name tarball — `paseo-cli.tgz`, `paseo-server.tgz`,
+`paseo-client.tgz`, `paseo-protocol.tgz`, `paseo-plugin.tgz`.
+`scripts/fork/pack-cli-tarballs.mjs` picks the set by diffing each `packages/<name>` against the
+upstream tag, ignoring tests. Packages that match upstream — currently `@getpaseo/relay` and
+`@getpaseo/highlight` — stay on npm at the base version, since the host gets identical code
+either way. Each shipped tarball depends on its siblings by versioned URL, so one release stays
+self-consistent. The CLI name is fixed across releases, so the daemon's default update source
 (`packages/server/src/server/daemon-update-source.ts`, `FORK(matchy-cli-update-source)`) is the
 stable URL `https://github.com/matchy233/paseo/releases/latest/download/paseo-cli.tgz`. GitHub
 resolves `latest/download` to the newest non-prerelease release — the Stable channel — so the
