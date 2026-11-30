@@ -108,12 +108,16 @@ function useOutdatedHosts(): HostTarget[] {
   const hosts = useHosts();
   const ids = useMemo(() => hosts.map(({ serverId }) => serverId), [hosts]);
   const statuses = useHostRuntimeConnectionStatuses(ids);
-  const latestDaemonVersion = useLatestDaemonRelease();
+  const latestNpmVersion = useLatestDaemonRelease();
   const desktopReleases = useLatestDesktopReleases();
   // Until the local server id is known, this app's own host could pass as a remote desktop host.
   const localDaemon = resolveLocalDaemon(useLocalDaemonServerIdState(), getIsElectron());
   const localResolved = localDaemon.known;
   const localServerId = localDaemon.known ? localDaemon.serverId : null;
+  const latestDaemonReleases = useMemo(
+    () => ({ npm: latestNpmVersion, forkRelease: desktopReleases.stable }),
+    [latestNpmVersion, desktopReleases.stable],
+  );
   // useShallow compares elements with Object.is, so return the stored references, not new objects.
   const serverInfos = useSessionStore(
     useShallow((state): (DaemonServerInfo | null)[] =>
@@ -127,7 +131,7 @@ function useOutdatedHosts(): HostTarget[] {
           status: statuses.get(host.serverId) ?? "idle",
           serverInfo: serverInfos[index],
           isLocalDaemon: host.serverId === localServerId,
-          latestDaemonVersion,
+          latestDaemonReleases,
           desktopReleases: localResolved ? desktopReleases : null,
         }),
       ),
@@ -137,7 +141,7 @@ function useOutdatedHosts(): HostTarget[] {
       serverInfos,
       localResolved,
       localServerId,
-      latestDaemonVersion,
+      latestDaemonReleases,
       desktopReleases,
     ],
   );
