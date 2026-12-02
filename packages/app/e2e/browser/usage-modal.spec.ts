@@ -592,7 +592,7 @@ test.describe("usage modal", () => {
   });
 });
 
-const loginWindows: UsageReportEntry["report"] = {
+const loginWindows: UsageReport = {
   status: "available",
   windows: [
     { id: "five_hour", label: "Session", shortLabel: "5h", summary: true, usedPct: 31 },
