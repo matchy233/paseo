@@ -77,7 +77,7 @@ function readTextEnvelope(message: WebSocketMessage): SessionEnvelope | null {
   return typeof message === "string" ? (parseJson(message) as SessionEnvelope | null) : null;
 }
 
-function withoutCostUsagePlugin(envelope: SessionEnvelope | null): string | null {
+function withoutUsagePlugin(envelope: SessionEnvelope | null): string | null {
   const payload = envelope?.message?.payload;
   if (
     envelope?.type !== "session" ||
@@ -106,7 +106,7 @@ export async function routeBuiltinUsage(page: Page): Promise<void> {
 }
 
 export function filterUsagePluginCatalog(message: WebSocketMessage): WebSocketMessage {
-  return withoutCostUsagePlugin(readTextEnvelope(message)) ?? message;
+  return withoutUsagePlugin(readTextEnvelope(message)) ?? message;
 }
 
 function withUsageSupportFeature(
@@ -366,9 +366,9 @@ export async function installUsageReportsFixture(
         return;
       }
       const envelope = readTextEnvelope(message);
-      // These reports exercise the built-in Usage UI on a host without the Cost & usage plugin.
+      // These reports exercise the built-in Usage UI on a host without the usage plugin.
       const fixtureMessage =
-        withoutCostUsagePlugin(envelope) ??
+        withoutUsagePlugin(envelope) ??
         withUsageSupportFeature(
           envelope,
           isUsageSupported(),
