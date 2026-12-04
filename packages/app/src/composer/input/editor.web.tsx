@@ -9,8 +9,9 @@ import { StyleSheet } from "react-native-unistyles";
 import type { EditingTextInputHandle } from "@/components/ui/text-input";
 import { linkedClipboardMarkdown } from "@/composer/pasted-text";
 import { collectImageFilesFromClipboardData } from "@/utils/image-attachments-from-files";
+import { openExternalUrl } from "@/utils/open-external-url";
 import type { ComposerEditorProps } from "./editor.types";
-import { buildDocJson, serializeEditorDoc } from "./rich-text/doc";
+import { buildDocJson, serializeClipboardSlice, serializeEditorDoc } from "./rich-text/doc";
 import {
   handleCodeBlockTab,
   handleEditorEnter,
@@ -195,7 +196,12 @@ function useComposerTiptap(bridge: EditorBridge): Editor {
   const editor = useEditor(
     {
       extensions: markdown
-        ? createComposerExtensions({ placeholder })
+        ? createComposerExtensions({
+            placeholder,
+            onOpenLink: (href) => {
+              void openExternalUrl(href);
+            },
+          })
         : createLiteralExtensions({ placeholder }),
       content: buildDocJson(bridge.text, { literalText: !markdown }),
       editable: bridge.props.editable,
@@ -205,6 +211,7 @@ function useComposerTiptap(bridge: EditorBridge): Editor {
       enablePasteRules: false,
       editorProps: {
         attributes: editorAttributes(bridge.props),
+        clipboardTextSerializer: (slice, view) => serializeClipboardSlice(slice, view.state),
         handleKeyDown: (_view, event) => handleKeyDown(editorRef.current!, bridge, event),
         handleTextInput: (view, from, to, text) => surroundSelection(view, from, to, text),
         handlePaste: (_view, event) => handlePaste(editorRef.current!, markdown, event),
