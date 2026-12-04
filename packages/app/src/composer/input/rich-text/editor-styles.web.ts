@@ -100,6 +100,12 @@ ${[3, 4, 5, 6, 7, 8, 9, 10]
 .${COMPOSER_EDITOR_CLASS} pre code {
   font-family: inherit;
 }
+.${COMPOSER_EDITOR_CLASS} a.composer-rich-link {
+  color: var(--colors-accent-bright, var(--colors-accent));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: text;
+}
 .composer-rich-marker {
   color: var(--colors-foreground-extra-muted);
   font-weight: 400;
