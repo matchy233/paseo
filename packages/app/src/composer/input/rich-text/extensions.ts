@@ -9,6 +9,7 @@ import {
   ComposerCodeBlockExtension,
   ComposerCodeExtension,
   ComposerItalicExtension,
+  ComposerLinkExtension,
   ComposerListExtensions,
   ComposerStrikeExtension,
   ComposerTaskItemExtension,
@@ -210,7 +211,10 @@ export function createLiteralExtensions(options: { placeholder: () => string }) 
   ];
 }
 
-export function createComposerExtensions(options: { placeholder: () => string }) {
+export function createComposerExtensions(options: {
+  placeholder: () => string;
+  onOpenLink?: (href: string) => void;
+}) {
   return [
     StarterKit.configure({
       blockquote: false,
@@ -238,6 +242,7 @@ export function createComposerExtensions(options: { placeholder: () => string })
     Placeholder.configure({ placeholder: options.placeholder }),
     ComposerUndoGroupingExtension,
     ComposerMarkdownSourceExtension,
+    ComposerLinkExtension.configure({ onOpenLink: options.onOpenLink }),
     ComposerItalicExtension,
     ComposerBoldExtension,
     ComposerStrikeExtension,
