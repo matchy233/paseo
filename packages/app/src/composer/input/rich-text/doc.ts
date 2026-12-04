@@ -10,24 +10,22 @@ import {
   type MarkType,
   type Node as ProseMirrorNode,
   type ResolvedPos,
+  type Slice,
 } from "@tiptap/pm/model";
-import {
-  Bold,
-  starInputRegex as boldStarInputRegex,
-  underscoreInputRegex as boldUnderscoreInputRegex,
-} from "@tiptap/extension-bold";
+import { Bold } from "@tiptap/extension-bold";
 import { Code } from "@tiptap/extension-code";
 import { Blockquote } from "@tiptap/extension-blockquote";
 import { CodeBlock } from "@tiptap/extension-code-block";
 import { Heading } from "@tiptap/extension-heading";
 import { HorizontalRule } from "@tiptap/extension-horizontal-rule";
-import { Italic, starInputRegex } from "@tiptap/extension-italic";
+import { Italic } from "@tiptap/extension-italic";
 import {
   combineTransactionSteps,
   getChangedRanges,
   type Command,
   type Editor,
   InputRule,
+  Mark as TiptapMark,
   markInputRule,
   mergeAttributes,
 } from "@tiptap/core";
@@ -46,11 +44,16 @@ import {
   type Transaction,
 } from "@tiptap/pm/state";
 import { ReplaceStep } from "@tiptap/pm/transform";
+import type { EditorView } from "@tiptap/pm/view";
 
 import {
+  findBareUrls,
+  isAllowedLinkHref,
   MARKDOWN_SOURCE_MARK,
+  matchMarkdownLink,
   parseInlineMarkdown,
   RICH_TEXT_DELIMITERS,
+  type RichTextLink,
   type RichTextMark,
 } from "./inline-markdown";
 
@@ -274,25 +277,50 @@ function touchesMarkdownSource(state: EditorState, from: number, to: number): bo
   return [$pos.nodeBefore, $pos.nodeAfter].some((node) => node && type.isInSet(node.marks));
 }
 
+function isEscapedInText(text: string, index: number): boolean {
+  let backslashes = 0;
+  for (let cursor = index - 1; cursor >= 0 && text[cursor] === "\\"; cursor -= 1) {
+    backslashes += 1;
+  }
+  return backslashes % 2 === 1;
+}
+
+function hasCodeRuleConflict(
+  state: EditorState,
+  range: { from: number; to: number },
+  match: RegExpMatchArray,
+  allowNestedCode: boolean,
+): boolean {
+  const code = state.schema.marks.code;
+  if (!code) return false;
+  if (!allowNestedCode && state.doc.rangeHasMark(range.from, range.to, code)) return true;
+  const content = match[match.length - 1] ?? "";
+  const textStart = range.from + match[0].indexOf(content);
+  const textEnd = textStart + content.length;
+  return (
+    state.doc.rangeHasMark(range.from + match[0].search(/\S/), textStart, code) ||
+    state.doc.rangeHasMark(textEnd, state.selection.from, code)
+  );
+}
+
 // Code permits nested emphasis, so Tiptap's exclusion check cannot protect literal delimiters.
-function markInputRuleOutsideCode(find: RegExp, type: MarkType) {
+function markInputRuleOutsideCode(
+  find: RegExp,
+  type: MarkType,
+  options?: { allowNestedCode?: boolean },
+) {
   const rule = markInputRule({ find, type });
+  const allowNestedCode = options?.allowNestedCode ?? true;
   return new InputRule({
     find,
     handler: (props) => {
       const { state, range, match } = props;
-      const code = state.schema.marks.code;
-      const content = match[match.length - 1] ?? "";
-      const textStart = range.from + match[0].indexOf(content);
-      const textEnd = textStart + content.length;
       if (touchesMarkdownSource(state, range.from, range.to)) return null;
-      if (
-        code &&
-        (state.doc.rangeHasMark(range.from + match[0].search(/\S/), textStart, code) ||
-          state.doc.rangeHasMark(textEnd, state.selection.from, code))
-      ) {
+      const $from = state.doc.resolve(range.from);
+      if (isEscapedInText($from.parent.textBetween(0, $from.parentOffset), $from.parentOffset)) {
         return null;
       }
+      if (hasCodeRuleConflict(state, range, match, allowNestedCode)) return null;
       return rule.handler(props);
     },
   });
@@ -337,29 +365,309 @@ export function surroundSelectionWithMark(
   return paragraph.content.eq(restored.firstChild!.content) ? tr : null;
 }
 
-/**
- * The composer writes italic as `*text*`, so it keeps only the `*` shortcuts.
- * Tiptap's `_text_` rules fire on the `_` in names like `node_modules` and
- * italicize back to an earlier `_build`, even one inside a code span.
- */
+// Allow `*`/`**` directly after non-whitespace (e.g. CJK prose) while avoiding `**` triggering `*`.
+const ITALIC_STAR_INPUT_REGEX = /(?<!\*)(\*(?!\s)([^*]*[^\s*])\*)$/;
+// Protect ASCII snake_case identifiers (`node_modules`, `a_b`) while allowing `_italic_`.
+const ITALIC_UNDERSCORE_INPUT_REGEX = /(?<![A-Za-z0-9_])(_(?!\s)([^_]*[^\s_])_)$/;
+const BOLD_STAR_INPUT_REGEX = /(?<!\*)(\*\*(?!\s)([^*]*[^\s*])\*\*)$/;
+const BOLD_UNDERSCORE_INPUT_REGEX = /(?<![A-Za-z0-9_])(__(?!\s)([^_]*[^\s_])__)$/;
+
+function emphasisInputRules(
+  type: MarkType,
+  starRegex: RegExp,
+  underscoreRegex: RegExp,
+): InputRule[] {
+  return [
+    markInputRuleOutsideCode(starRegex, type),
+    markInputRuleOutsideCode(underscoreRegex, type, { allowNestedCode: false }),
+  ];
+}
+
 export const ComposerItalicExtension = Italic.extend({
   addInputRules() {
-    return [markInputRuleOutsideCode(starInputRegex, this.type)];
+    return emphasisInputRules(this.type, ITALIC_STAR_INPUT_REGEX, ITALIC_UNDERSCORE_INPUT_REGEX);
   },
 });
 
 export const ComposerBoldExtension = Bold.extend({
   addInputRules() {
-    return [
-      markInputRuleOutsideCode(boldStarInputRegex, this.type),
-      markInputRuleOutsideCode(boldUnderscoreInputRegex, this.type),
-    ];
+    return emphasisInputRules(this.type, BOLD_STAR_INPUT_REGEX, BOLD_UNDERSCORE_INPUT_REGEX);
   },
 });
 
 export const ComposerStrikeExtension = Strike.extend({
   addInputRules() {
     return [markInputRuleOutsideCode(strikeInputRegex, this.type)];
+  },
+});
+
+const AUTOLINK_SYNC_META = "composerAutolinkSync";
+
+function findMarkdownLinkAtEnd(text: string) {
+  if (!text.endsWith(")")) return null;
+  let index = text.indexOf("[");
+  while (index !== -1) {
+    if (!isEscapedInText(text, index)) {
+      const match = matchMarkdownLink(text, index);
+      if (match && match.end === text.length) {
+        return {
+          index,
+          text: text.slice(index),
+          data: {
+            label: text.slice(match.labelStart, match.labelEnd),
+            href: match.href,
+          },
+        };
+      }
+    }
+    index = text.indexOf("[", index + 1);
+  }
+  return null;
+}
+
+function collectAutolinkRanges(
+  doc: ProseMirrorNode,
+  from: number,
+  to: number,
+  linkType: MarkType,
+): Array<{ start: number; end: number; href: string }> {
+  const actual: Array<{ start: number; end: number; href: string }> = [];
+  let offset = 0;
+  doc.nodesBetween(from, to, (node) => {
+    if (!node.isText) return true;
+    const len = node.text!.length;
+    const mark = linkType.isInSet(node.marks);
+    if (mark?.attrs.autolink && typeof mark.attrs.href === "string") {
+      const prev = actual.at(-1);
+      if (prev && prev.end === offset && prev.href === mark.attrs.href) prev.end += len;
+      else actual.push({ start: offset, end: offset + len, href: mark.attrs.href });
+    }
+    offset += len;
+    return false;
+  });
+  return actual;
+}
+
+function linkMarksMatch(
+  doc: ProseMirrorNode,
+  from: number,
+  to: number,
+  linkType: MarkType,
+  expected: ReadonlyArray<{ start: number; end: number; href: string }>,
+): boolean {
+  const actual = collectAutolinkRanges(doc, from, to, linkType);
+  return (
+    actual.length === expected.length &&
+    actual.every(
+      (item, index) =>
+        item.start === expected[index]!.start &&
+        item.end === expected[index]!.end &&
+        item.href === expected[index]!.href,
+    )
+  );
+}
+
+function isAutolinkBlocked(child: ProseMirrorNode, linkType: MarkType): boolean {
+  if (!child.isText) return true;
+  return child.marks.some((mark) => {
+    if (mark.type.name === "code" || mark.type.name === MARKDOWN_SOURCE_MARK) return true;
+    return mark.type === linkType && !mark.attrs.autolink;
+  });
+}
+
+function applyAutolinkSegment(
+  tr: Transaction,
+  from: number,
+  text: string,
+  linkType: MarkType,
+): void {
+  const to = from + text.length;
+  const expected = findBareUrls(text);
+  if (linkMarksMatch(tr.doc, from, to, linkType, expected)) return;
+  tr.removeMark(from, to, linkType);
+  for (const item of expected) {
+    tr.addMark(
+      from + item.start,
+      from + item.end,
+      linkType.create({ href: item.href, autolink: true }),
+    );
+  }
+}
+
+function syncAutolinksInBlock(
+  tr: Transaction,
+  block: ProseMirrorNode,
+  contentStart: number,
+  linkType: MarkType,
+): void {
+  let segmentFrom = -1;
+  let segmentText = "";
+  let offset = 0;
+
+  block.forEach((child) => {
+    const pos = contentStart + offset;
+    offset += child.nodeSize;
+    if (isAutolinkBlocked(child, linkType)) {
+      if (segmentFrom >= 0) applyAutolinkSegment(tr, segmentFrom, segmentText, linkType);
+      segmentFrom = -1;
+      segmentText = "";
+      const existing = linkType.isInSet(child.marks);
+      if (existing?.attrs.autolink && child.isText)
+        tr.removeMark(pos, pos + child.nodeSize, linkType);
+      return;
+    }
+    if (segmentFrom < 0) segmentFrom = pos;
+    segmentText += child.text!;
+  });
+  if (segmentFrom >= 0) applyAutolinkSegment(tr, segmentFrom, segmentText, linkType);
+}
+
+function changedTextblockPositions(
+  oldState: EditorState,
+  state: EditorState,
+  transactions: readonly Transaction[],
+): Set<number> {
+  const changes = combineTransactionSteps(oldState.doc, [...transactions]);
+  const positions = new Set<number>();
+  for (const { newRange } of getChangedRanges(changes)) {
+    state.doc.nodesBetween(newRange.from, newRange.to, (node, pos) => {
+      if (!node.isTextblock) return true;
+      if (!node.type.spec.code) positions.add(pos);
+      return false;
+    });
+  }
+  return positions;
+}
+
+function autolinkUrlPlugin(linkType: MarkType): Plugin {
+  return new Plugin({
+    key: new PluginKey("composerAutolinkUrl"),
+    appendTransaction(transactions, oldState, state) {
+      const skip =
+        !transactions.some((tr) => tr.docChanged) ||
+        transactions.some(
+          (tr) => isHistoryTransaction(tr) || Boolean(tr.getMeta(AUTOLINK_SYNC_META)),
+        );
+      if (skip) return null;
+      const positions = changedTextblockPositions(oldState, state, transactions);
+      if (positions.size === 0) return null;
+      const tr = state.tr;
+      for (const pos of positions) {
+        const block = tr.doc.nodeAt(pos);
+        if (block?.isTextblock && !block.type.spec.code)
+          syncAutolinksInBlock(tr, block, pos + 1, linkType);
+      }
+      return tr.docChanged
+        ? tr.setMeta(AUTOLINK_SYNC_META, true).setMeta("addToHistory", false)
+        : null;
+    },
+  });
+}
+
+function ctrlClickAnchor(view: EditorView, event: MouseEvent): HTMLAnchorElement | null {
+  if (event.button !== 0 || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) {
+    return null;
+  }
+  const target = event.target instanceof Element ? event.target.closest("a[href]") : null;
+  return target instanceof HTMLAnchorElement && view.dom.contains(target) ? target : null;
+}
+
+function ctrlClickLinkPlugin(onOpenLink?: (href: string) => void): Plugin {
+  return new Plugin({
+    key: new PluginKey("composerCtrlClickLink"),
+    props: {
+      handleDOMEvents: {
+        mousedown(view, event) {
+          if (!ctrlClickAnchor(view, event)) return false;
+          event.preventDefault();
+          return true;
+        },
+        click(view, event) {
+          const anchor = ctrlClickAnchor(view, event);
+          const href = anchor?.getAttribute("href");
+          if (typeof href !== "string" || !isAllowedLinkHref(href)) return false;
+          event.preventDefault();
+          onOpenLink?.(href);
+          return true;
+        },
+      },
+    },
+  });
+}
+
+export interface ComposerLinkOptions {
+  onOpenLink?: (href: string) => void;
+}
+
+export const ComposerLinkExtension = TiptapMark.create<ComposerLinkOptions>({
+  name: "link",
+  priority: 1000,
+  keepOnSplit: false,
+  inclusive: false,
+  addOptions() {
+    return { onOpenLink: undefined };
+  },
+  addAttributes() {
+    return {
+      href: {
+        default: null,
+        parseHTML: (element) => element.getAttribute("href"),
+        validate: (value) => typeof value === "string" && isAllowedLinkHref(value),
+      },
+      autolink: {
+        default: false,
+        parseHTML: (element) => element.getAttribute("data-autolink") === "true",
+        renderHTML: (attributes) => (attributes.autolink ? { "data-autolink": "true" } : {}),
+      },
+    };
+  },
+  parseHTML() {
+    return [
+      {
+        tag: 'a[href]:not([href=""])',
+        getAttrs: (dom) => {
+          const href = (dom as HTMLElement).getAttribute("href") ?? "";
+          return isAllowedLinkHref(href) ? null : false;
+        },
+      },
+    ];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return [
+      "a",
+      mergeAttributes(
+        { class: "composer-rich-link", rel: "noopener noreferrer nofollow" },
+        HTMLAttributes,
+      ),
+      0,
+    ];
+  },
+  addInputRules() {
+    return [
+      new InputRule({
+        find: findMarkdownLinkAtEnd,
+        handler: ({ state, range, match }) => {
+          const data = (match as { data?: { label?: string; href?: string } }).data;
+          if (!data?.label || !data.href) return null;
+          if (touchesMarkdownSource(state, range.from, range.to)) return null;
+          const code = state.schema.marks.code;
+          if (code && state.doc.rangeHasMark(range.from, range.to, code)) return null;
+          const spans = parseInlineMarkdown(data.label, {
+            link: { href: data.href, autolink: false },
+          });
+          const nodes = spans.map((span) =>
+            state.schema.nodeFromJSON(textJsonForSpan(span.text, span.marks, span.link)),
+          );
+          if (nodes.length === 0) return null;
+          const tr = state.tr.replaceWith(range.from, range.to, nodes);
+          tr.removeStoredMark(this.type);
+          return undefined;
+        },
+      }),
+    ];
+  },
+  addProseMirrorPlugins() {
+    return [ctrlClickLinkPlugin(this.options.onOpenLink), autolinkUrlPlugin(this.type)];
   },
 });
 
@@ -868,13 +1176,22 @@ function listJson(list: PendingList): InlineJson {
   return { type: "bulletList", content: items };
 }
 
-function textJsonForSpan(text: string, marks: RichTextMark[]): Record<string, unknown> {
+function textJsonForSpan(
+  text: string,
+  marks: RichTextMark[],
+  link?: RichTextLink,
+): Record<string, unknown> {
   const json: Record<string, unknown> = { type: "text", text };
-  if (marks.length > 0) {
-    json.marks = [...marks]
-      .sort((a, b) => MARK_NESTING_ORDER.indexOf(a) - MARK_NESTING_ORDER.indexOf(b))
-      .map((mark) => ({ type: MARK_TO_TIPTAP[mark] }));
+  const tiptapMarks: Record<string, unknown>[] = [];
+  if (link) {
+    tiptapMarks.push({ type: "link", attrs: { href: link.href, autolink: link.autolink } });
   }
+  for (const mark of [...marks].sort(
+    (a, b) => MARK_NESTING_ORDER.indexOf(a) - MARK_NESTING_ORDER.indexOf(b),
+  )) {
+    tiptapMarks.push({ type: MARK_TO_TIPTAP[mark] });
+  }
+  if (tiptapMarks.length > 0) json.marks = tiptapMarks;
   return json;
 }
 
@@ -1134,7 +1451,7 @@ export function buildTiptapContent(
     blockSyntax: styling && (options?.blocks ?? true),
     inline: (content) => {
       const spans = styling ? parseInlineMarkdown(content) : [{ text: content, marks: [] }];
-      return spans.map((span) => textJsonForSpan(span.text, span.marks));
+      return spans.map((span) => textJsonForSpan(span.text, span.marks, span.link));
     },
   };
   const entries = readDocEntries(value.slice(literal.length), literal, builder);
@@ -1159,6 +1476,8 @@ export interface RichRun {
   mdLen: number;
   openLen: number;
   closeLen: number;
+  openCount?: number;
+  closeCount?: number;
   pmPos: number;
   mdStart: number;
   nodeName?: string;
@@ -1314,36 +1633,66 @@ function dropMarkFromEdgeWhitespace(
   }
 }
 
+interface SerializedMark {
+  key: string;
+  order: number;
+  open: string;
+  close: string;
+}
+
+function serializedMarksForNode(child: ProseMirrorNode): SerializedMark[] {
+  if (child.type.name === "hardBreak") return [];
+  const result: SerializedMark[] = [];
+  for (const mark of child.marks) {
+    if (mark.type.name === "link" && !mark.attrs.autolink && typeof mark.attrs.href === "string") {
+      result.push({
+        key: `link:${mark.attrs.href}`,
+        order: 0,
+        open: "[",
+        close: `](${mark.attrs.href})`,
+      });
+      continue;
+    }
+    const name = TIPTAP_TO_MARK[mark.type.name];
+    if (name) {
+      const delimiter = RICH_TEXT_DELIMITERS[name];
+      result.push({
+        key: name,
+        order: MARK_NESTING_ORDER.indexOf(name) + 1,
+        open: delimiter,
+        close: delimiter,
+      });
+    }
+  }
+  return result;
+}
+
 /** Each child's marks, outermost first, so shared marks open once across neighbours. */
-function orderedMarksFor(children: readonly ProseMirrorNode[]): RichTextMark[][] {
-  const markEnds = new Map<RichTextMark, number>();
-  const orderedMarks: RichTextMark[][] = [];
+function orderedMarksFor(children: readonly ProseMirrorNode[]): SerializedMark[][] {
+  const markEnds = new Map<string, number>();
+  const orderedMarks: SerializedMark[][] = [];
   for (let index = children.length - 1; index >= 0; index -= 1) {
-    const child = children[index]!;
-    const marks =
-      child.type.name === "hardBreak"
-        ? []
-        : child.marks
-            .map((mark) => TIPTAP_TO_MARK[mark.type.name])
-            .filter((mark): mark is RichTextMark => Boolean(mark));
-    for (const mark of MARK_NESTING_ORDER) {
-      if (!marks.includes(mark)) markEnds.delete(mark);
-      else if (!markEnds.has(mark)) markEnds.set(mark, index);
+    const marks = serializedMarksForNode(children[index]!);
+    const activeKeys = new Set(marks.map((mark) => mark.key));
+    for (const key of markEnds.keys()) {
+      if (!activeKeys.has(key)) markEnds.delete(key);
+    }
+    for (const key of activeKeys) {
+      if (!markEnds.has(key)) markEnds.set(key, index);
     }
     orderedMarks[index] = marks.sort(
-      (a, b) =>
-        markEnds.get(b)! - markEnds.get(a)! ||
-        MARK_NESTING_ORDER.indexOf(a) - MARK_NESTING_ORDER.indexOf(b),
+      (a, b) => markEnds.get(b.key)! - markEnds.get(a.key)! || a.order - b.order,
     );
   }
   for (let index = 1; index < orderedMarks.length; index += 1) {
     const marks = orderedMarks[index]!;
-    const retained: RichTextMark[] = [];
+    const retained: SerializedMark[] = [];
     for (const mark of orderedMarks[index - 1]!) {
-      if (!marks.includes(mark)) break;
+      if (!marks.some((item) => item.key === mark.key)) break;
       retained.push(mark);
     }
-    orderedMarks[index] = [...retained, ...marks.filter((mark) => !retained.includes(mark))];
+    const retainedKeys = new Set(retained.map((mark) => mark.key));
+    orderedMarks[index] = [...retained, ...marks.filter((mark) => !retainedKeys.has(mark.key))];
   }
   return orderedMarks;
 }
@@ -1360,9 +1709,9 @@ function appendInlineRuns(
     dropMarkFromEdgeWhitespace(children, mark, -1);
   }
   const orderedMarks = orderedMarksFor(children);
-  const commonLength = (left: RichTextMark[], right: RichTextMark[]) => {
+  const commonLength = (left: SerializedMark[], right: SerializedMark[]) => {
     let index = 0;
-    while (index < left.length && left[index] === right[index]) index += 1;
+    while (index < left.length && left[index]?.key === right[index]?.key) index += 1;
     return index;
   };
   let inlineOffset = 0;
@@ -1374,15 +1723,10 @@ function appendInlineRuns(
       return;
     }
     const marks = orderedMarks[index]!;
-    const open = marks
-      .slice(commonLength(marks, orderedMarks[index - 1] ?? []))
-      .map((mark) => RICH_TEXT_DELIMITERS[mark])
-      .join("");
-    const close = marks
-      .slice(commonLength(marks, orderedMarks[index + 1] ?? []))
-      .toReversed()
-      .map((mark) => RICH_TEXT_DELIMITERS[mark])
-      .join("");
+    const opened = marks.slice(commonLength(marks, orderedMarks[index - 1] ?? []));
+    const closed = marks.slice(commonLength(marks, orderedMarks[index + 1] ?? [])).toReversed();
+    const open = opened.map((mark) => mark.open).join("");
+    const close = closed.map((mark) => mark.close).join("");
     const source = child.isText ? child.text! : "";
     const docLen = child.isText ? source.length : 1;
     const mdText = open + source + close;
@@ -1393,6 +1737,8 @@ function appendInlineRuns(
       mdLen: mdText.length,
       openLen: open.length,
       closeLen: close.length,
+      openCount: opened.length,
+      closeCount: closed.length,
       pmPos,
       mdStart: acc.md,
       ...(child.isText ? {} : { nodeName: child.type.name }),
@@ -1711,6 +2057,17 @@ export function serializeSelection(doc: ProseMirrorNode, from: number, to: numbe
     }
   }
   return serializeEditorDoc(doc.type.create(null, content)).value;
+}
+
+export function serializeClipboardSlice(slice: Slice, state: EditorState): string {
+  if (slice.content.size === 0) return "";
+  if (state.selection.content().eq(slice)) {
+    return serializeSelection(state.doc, state.selection.from, state.selection.to);
+  }
+  const content = slice.content.firstChild?.isInline
+    ? state.schema.nodes.paragraph!.create(null, slice.content)
+    : slice.content;
+  return serializeEditorDoc(state.doc.type.create(null, content)).value;
 }
 
 // Docs are immutable, and one keystroke serializes the same doc from the marker
