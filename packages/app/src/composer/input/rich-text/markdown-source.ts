@@ -22,9 +22,12 @@ import { type Mapping, StepMap } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 
 import {
-  inlineMarkdownUnitMarks,
+  inlineMarkdownUnits,
+  type InlineUnit,
   MARKDOWN_SOURCE_MARK,
+  type RichTextLink,
   type RichTextMark,
+  sameLink,
 } from "./inline-markdown";
 import { caretTakesMarksBefore, serializeEditorDoc } from "./doc";
 import { isPasteTransaction } from "./undo-grouping";
@@ -35,6 +38,7 @@ import { isPasteTransaction } from "./undo-grouping";
 // clear redo after undo or redo, so until the next edit see `normalizeDetached`.
 
 const STYLE_MARKS: RichTextMark[] = ["bold", "italic", "strike", "code"];
+const REVEAL_MARKS = [...STYLE_MARKS, "link"] as const;
 const PREVIEW_TAGS: Record<Exclude<RichTextMark, "code">, string> = {
   bold: "strong",
   italic: "em",
@@ -57,7 +61,7 @@ function collectStyledRanges(doc: ProseMirrorNode): StyledRange[] {
   const ranges: StyledRange[] = [];
   const map = serializeEditorDoc(doc);
   let range: StyledRange | null = null;
-  let openLength = 0;
+  let openDepth = 0;
   for (const run of map.runs) {
     if (run.nodeName === "codeBlock") continue;
     if (run.openLen > 0) {
@@ -85,13 +89,20 @@ function collectStyledRanges(doc: ProseMirrorNode): StyledRange[] {
         text: map.value.slice(end - run.closeLen, end),
       });
     }
-    openLength += run.openLen - run.closeLen;
-    if (openLength === 0) {
+    openDepth +=
+      (run.openCount ?? (run.openLen > 0 ? 1 : 0)) - (run.closeCount ?? (run.closeLen > 0 ? 1 : 0));
+    if (openDepth === 0) {
       ranges.push(range);
       range = null;
     }
   }
   return ranges;
+}
+
+function linkFromNode(node: ProseMirrorNode): RichTextLink | undefined {
+  const linkMark = node.marks.find((mark) => mark.type.name === "link");
+  if (!linkMark || typeof linkMark.attrs.href !== "string") return undefined;
+  return { href: linkMark.attrs.href, autolink: linkMark.attrs.autolink === true };
 }
 
 /** Whether the Markdown that reveal shows for `range` parses back to the same styles. */
@@ -103,7 +114,7 @@ function revealsFaithfully(doc: ProseMirrorNode, range: StyledRange): boolean {
   const markers = range.markers.toSorted(
     (left, right) => left.at - right.at || Number(right.closing) - Number(left.closing),
   );
-  const expected: Array<RichTextMark[] | null> = [];
+  const expected: Array<InlineUnit | null> = [];
   let text = "";
   let next = 0;
   const addMarkers = (pos: number) => {
@@ -115,17 +126,19 @@ function revealsFaithfully(doc: ProseMirrorNode, range: StyledRange): boolean {
   doc.nodesBetween(range.from, range.to, (node, pos) => {
     if (!node.isInline) return true;
     const marks = STYLE_MARKS.filter((name) => node.marks.some((mark) => mark.type.name === name));
+    const link = linkFromNode(node);
+    const unit: InlineUnit = link ? { marks, link } : { marks };
     const from = Math.max(pos, range.from);
     const content = node.isText ? node.text!.slice(from - pos, range.to - pos) : ATOM_TEXT;
     for (let index = 0; index < content.length; index++) {
       addMarkers(from + index);
       text += content[index];
-      expected.push(marks);
+      expected.push(unit);
     }
     return false;
   });
   addMarkers(range.to);
-  return inlineMarkdownUnitMarks(text).every((marks, index) => sameMarks(marks, expected[index]!));
+  return inlineMarkdownUnits(text).every((unit, index) => sameInlineUnit(unit, expected[index]!));
 }
 
 function touches(selection: Selection, { from, to }: TextRange): boolean {
@@ -180,20 +193,25 @@ function withAdjacentDelimiters(doc: ProseMirrorNode, region: TextRange): TextRa
   return { from, to };
 }
 
-function sameMarks(left: RichTextMark[] | null, right: RichTextMark[] | null): boolean {
+function sameInlineUnit(left: InlineUnit | null, right: InlineUnit | null): boolean {
   if (left === null || right === null) return left === right;
-  return left.length === right.length && left.every((mark) => right.includes(mark));
+  return (
+    left.marks.length === right.marks.length &&
+    left.marks.every((mark) => right.marks.includes(mark)) &&
+    sameLink(left.link, right.link)
+  );
 }
 
 /** Calls `visit` for each run of units that parse the same way. */
-function forEachUnitRun(
-  units: ReadonlyArray<RichTextMark[] | null>,
-  visit: (start: number, end: number, marks: RichTextMark[] | null) => void,
+function forEachUnitRun<T>(
+  units: ReadonlyArray<T>,
+  equals: (left: T, right: T) => boolean,
+  visit: (start: number, end: number, value: T) => void,
 ): void {
   let start = 0;
   while (start < units.length) {
     let end = start + 1;
-    while (end < units.length && sameMarks(units[end]!, units[start]!)) end += 1;
+    while (end < units.length && equals(units[end]!, units[start]!)) end += 1;
     visit(start, end, units[start]!);
     start = end;
   }
@@ -201,22 +219,30 @@ function forEachUnitRun(
 
 function regionUnits(doc: ProseMirrorNode, { from, to }: TextRange) {
   const text = doc.textBetween(from, to, undefined, ATOM_TEXT);
-  return { text, units: inlineMarkdownUnitMarks(text) };
+  return { text, units: inlineMarkdownUnits(text) };
 }
 
 function collapseRegion(tr: Transaction, region: TextRange, type: MarkType): void {
   const { schema } = tr.doc.type;
   const { units } = regionUnits(tr.doc, region);
   tr.removeMark(region.from, region.to, type);
-  forEachUnitRun(units, (start, end, marks) => {
-    for (const name of marks ?? []) {
+  forEachUnitRun(units, sameInlineUnit, (start, end, unit) => {
+    if (!unit) return;
+    if (unit.link && schema.marks.link) {
+      tr.addMark(
+        region.from + start,
+        region.from + end,
+        schema.marks.link.create({ href: unit.link.href, autolink: unit.link.autolink }),
+      );
+    }
+    for (const name of unit.marks) {
       const markType = schema.marks[name];
       if (markType) tr.addMark(region.from + start, region.from + end, markType.create());
     }
   });
   const deletions: TextRange[] = [];
-  forEachUnitRun(units, (start, end, marks) => {
-    if (marks === null) deletions.push({ from: region.from + start, to: region.from + end });
+  forEachUnitRun(units, sameInlineUnit, (start, end, unit) => {
+    if (unit === null) deletions.push({ from: region.from + start, to: region.from + end });
   });
   for (const { from, to } of deletions.toReversed()) tr.delete(from, to);
 }
@@ -278,7 +304,7 @@ function revealStyledText(tr: Transaction, type: MarkType, typed: boolean, takes
   const revealed: { range: TextRange; step: number }[] = [];
   const insertions: { at: number; length: number; closing: boolean }[] = [];
   for (const range of ranges.toReversed()) {
-    for (const name of STYLE_MARKS) {
+    for (const name of REVEAL_MARKS) {
       const markType = schema.marks[name];
       if (markType) tr.removeMark(range.from, range.to, markType);
     }
@@ -399,8 +425,19 @@ function previewDecorations(
     const hide = hidden !== null && !touches(hidden, region);
     const { text, units } = regionUnits(doc, region);
     const codeTicks = new Set<number>();
-    forEachUnitRun(units, (start, end, marks) => {
-      for (const name of marks ?? []) {
+    forEachUnitRun(units, sameInlineUnit, (start, end, unit) => {
+      if (!unit) return;
+      if (unit.link) {
+        decorations.push(
+          Decoration.inline(region.from + start, region.from + end, {
+            nodeName: "a",
+            class: "composer-rich-link",
+            href: unit.link.href,
+            rel: "noopener noreferrer nofollow",
+          }),
+        );
+      }
+      for (const name of unit.marks) {
         if (name !== "code") {
           decorations.push(
             Decoration.inline(region.from + start, region.from + end, {
@@ -420,10 +457,14 @@ function previewDecorations(
         );
       }
     });
+    const markerMask = units.map((unit, index) =>
+      unit === null && (hide || !codeTicks.has(index)) ? 1 : 0,
+    );
     forEachUnitRun(
-      units.map((marks, index) => (marks === null && (hide || !codeTicks.has(index)) ? null : [])),
-      (start, end, marks) => {
-        if (marks !== null) return;
+      markerMask,
+      (left, right) => left === right,
+      (start, end, flag) => {
+        if (flag !== 1) return;
         decorations.push(
           Decoration.inline(region.from + start, region.from + end, {
             class: hide ? "composer-rich-marker-hidden" : "composer-rich-marker",
@@ -605,8 +646,8 @@ export const ComposerMarkdownSourceExtension = TiptapMark.create({
         const offset = selection.from - region.from;
         const [before, after] = [units[offset - 1], units[offset]];
         return (
-          (before === null && after?.includes(name) === true) ||
-          (after === null && before?.includes(name) === true)
+          (before === null && after?.marks.includes(name) === true) ||
+          (after === null && before?.marks.includes(name) === true)
         );
       });
       if (!touched) return false;
