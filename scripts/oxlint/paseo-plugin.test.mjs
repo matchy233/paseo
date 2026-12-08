@@ -116,7 +116,7 @@ test("repository config enforces no-raw-text-input outside components/ui and bes
 
   for (const filename of [
     "packages/app/src/components/ui/probe-field.tsx",
-    "packages/app/src/composer/input/input.tsx",
+    "packages/app/src/composer/input/editor.tsx",
     "packages/app/src/screens/probe-form.test.tsx",
   ]) {
     const allowed = lintWithConfig(source, config, filename);
