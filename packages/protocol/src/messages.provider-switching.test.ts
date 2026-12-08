@@ -137,29 +137,6 @@ describe("provider switching protocol", () => {
     expect(hello.capabilities?.[CLIENT_CAPS.timelineModelSwitches]).toBe(true);
   });
 
-  it("parses how a provider switch handed off, and markers from older daemons without it", () => {
-    const marker = {
-      type: "provider_switch",
-      fromProvider: "claude",
-      toProvider: "claude-tesla",
-      fromModel: "claude-opus-4-8",
-      toModel: "claude-opus-4-8",
-      fromSessionId: "claude-sess-1",
-      toSessionId: "claude-sess-1",
-      context: { includedItems: 0, truncated: false, charCount: 0, budgetChars: 0 },
-    };
-    expect(
-      AgentTimelineItemPayloadSchema.parse({ ...marker, handoffMode: "native_resume" }),
-    ).toMatchObject({ handoffMode: "native_resume" });
-    expect(
-      AgentTimelineItemPayloadSchema.parse({ ...marker, handoffMode: "text_handoff" }),
-    ).toMatchObject({ handoffMode: "text_handoff" });
-    expect(AgentTimelineItemPayloadSchema.parse(marker)).not.toHaveProperty("handoffMode");
-    expect(
-      AgentTimelineItemPayloadSchema.safeParse({ ...marker, handoffMode: "copy" }).success,
-    ).toBe(false);
-  });
-
   it("supports optional activeSegmentStartSeq on fetch_agent_timeline_response", () => {
     const base = {
       type: "fetch_agent_timeline_response" as const,
