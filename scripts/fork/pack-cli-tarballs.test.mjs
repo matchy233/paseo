@@ -64,9 +64,37 @@ test("walks the internal dependency graph from the CLI", () => {
 });
 
 test("partitions changed packages into shipped and npm", () => {
-  const reachable = ["@getpaseo/cli", "@getpaseo/relay"];
+  const packages = {
+    "@getpaseo/cli": { dependencies: { "@getpaseo/relay": "0.18.1" } },
+    "@getpaseo/relay": {},
+  };
   const changedPathsByPackage = { "@getpaseo/cli": ["src/cli.ts"] };
-  assert.deepEqual(partitionShipped(reachable, changedPathsByPackage), {
+  assert.deepEqual(partitionShipped(packages, "@getpaseo/cli", changedPathsByPackage), {
+    shipped: ["@getpaseo/cli"],
+    fromNpm: ["@getpaseo/relay"],
+  });
+});
+
+test("ships an unchanged package whose internal dependency ships", () => {
+  const packages = {
+    "@getpaseo/cli": { dependencies: { "@getpaseo/server": "0.20.1" } },
+    "@getpaseo/server": { dependencies: { "@getpaseo/client": "0.20.1" } },
+    "@getpaseo/client": { dependencies: { "@getpaseo/relay": "0.20.1" } },
+    "@getpaseo/relay": {},
+  };
+  const changedPathsByPackage = { "@getpaseo/client": ["src/client.ts"] };
+  assert.deepEqual(partitionShipped(packages, "@getpaseo/cli", changedPathsByPackage), {
+    shipped: ["@getpaseo/cli", "@getpaseo/server", "@getpaseo/client"],
+    fromNpm: ["@getpaseo/relay"],
+  });
+});
+
+test("ships the CLI even when no package differs from upstream", () => {
+  const packages = {
+    "@getpaseo/cli": { dependencies: { "@getpaseo/relay": "0.20.1" } },
+    "@getpaseo/relay": {},
+  };
+  assert.deepEqual(partitionShipped(packages, "@getpaseo/cli", {}), {
     shipped: ["@getpaseo/cli"],
     fromNpm: ["@getpaseo/relay"],
   });
