@@ -82,13 +82,13 @@ Beta install gets betas and stable releases alike. The fork maps Beta to electro
 channel skips every tag whose first prerelease identifier is not `alpha` or `beta`, which is every
 fork tag.
 
-The build packs every publishable internal package the fork changed since the upstream `vX.Y.Z`
-tag and uploads each as a fixed-name tarball — `paseo-cli.tgz`, `paseo-server.tgz`,
-`paseo-client.tgz`, `paseo-protocol.tgz`, `paseo-plugin.tgz`.
-`scripts/fork/pack-cli-tarballs.mjs` picks the set by diffing each `packages/<name>` against the
-upstream tag, ignoring tests. Packages that match upstream — currently `@getpaseo/relay` and
-`@getpaseo/highlight` — stay on npm at the base version, since the host gets identical code
-either way. Each shipped tarball depends on its siblings by versioned URL, so one release stays
+The build packs the publishable internal packages the CLI installs and uploads each as a
+fixed-name tarball — `paseo-cli.tgz`, `paseo-server.tgz`, `paseo-client.tgz`,
+`paseo-protocol.tgz`, `paseo-plugin.tgz`. `scripts/fork/pack-cli-tarballs.mjs` ships a package
+when its `packages/<name>` differs from the upstream `vX.Y.Z` tag, ignoring tests, or when it
+depends on a shipped package, because the npm copy would pin that dependency to upstream's
+version. The CLI always ships. The rest — currently `@getpaseo/relay` and `@getpaseo/highlight`
+— stay on npm at the base version, since the host gets identical code either way. Each shipped tarball depends on its siblings by versioned URL, so one release stays
 self-consistent. The CLI name is fixed across releases, so the daemon's default update source
 (`packages/server/src/server/daemon-update-source.ts`, `FORK(matchy-cli-update-source)`) is the
 stable URL `https://github.com/matchy233/paseo/releases/latest/download/paseo-cli.tgz`. GitHub
