@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "../support/fixtures";
 import { gotoAppShell } from "../support/helpers/app";
+import { expectComposerPlaceholder } from "../support/helpers/composer";
 import { openAgentRoute, seedMockAgentWorkspace } from "../support/helpers/mock-agent";
 import { connectNewWorkspaceDaemonClient } from "../support/helpers/new-workspace";
 import { approveClientPluginsInUi } from "../support/helpers/plugin-execution-approval";
@@ -53,9 +54,10 @@ test.describe("AgentChat", () => {
       await test.step("controls: none is a message box and Send", async () => {
         await expect(embed(page).getByTestId("user-message")).toContainText(FIRST_PROMPT);
         await expect(embed(page).getByTestId("assistant-message").first()).toBeVisible();
-        await expect(
+        await expectComposerPlaceholder(
           embed(page).getByRole("textbox", { name: "Message agent..." }),
-        ).toHaveAttribute("placeholder", "Message this agent");
+          "Message this agent",
+        );
         await expect(embed(page).getByTestId("agent-controls-toolbar")).toHaveCount(0);
         await expect(embed(page).getByTestId("message-input-attach-button")).toHaveCount(0);
         await expect(embed(page).getByTestId("context-window-meter")).toHaveCount(0);

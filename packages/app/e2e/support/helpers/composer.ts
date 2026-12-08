@@ -17,18 +17,27 @@ export type ComposerEditorElement = HTMLElement & { editor?: Editor };
 
 export async function expectComposerText(
   input: Locator,
-  text: string,
+  text: string | RegExp,
   options?: { timeout?: number },
 ): Promise<void> {
-  await expect
-    .poll(
-      () =>
-        input.evaluate((element) =>
-          (element as ComposerEditorElement).editor?.getText({ blockSeparator: "\n" }),
-        ),
-      options,
-    )
-    .toBe(text);
+  const poll = expect.poll(
+    () =>
+      input.evaluate((element) =>
+        (element as ComposerEditorElement).editor?.getText({ blockSeparator: "\n" }),
+      ),
+    options,
+  );
+  await (typeof text === "string" ? poll.toBe(text) : poll.toMatch(text));
+}
+
+export async function expectComposerPlaceholder(
+  input: Locator,
+  placeholder: string,
+): Promise<void> {
+  await expect(input.locator("p.is-editor-empty[data-placeholder]")).toHaveAttribute(
+    "data-placeholder",
+    placeholder,
+  );
 }
 
 export async function expectComposerMarkdown(input: Locator, markdown: string): Promise<void> {
