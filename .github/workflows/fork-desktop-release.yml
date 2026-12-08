@@ -36,13 +36,13 @@ jobs:
       commit: ${{ steps.metadata.outputs.commit }}
       update-source: ${{ steps.update-source.outcome }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
           ref: ${{ inputs.ref == 'matchy' && github.ref == 'refs/heads/matchy' && github.sha || inputs.ref }}
           persist-credentials: false
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: "22"
           cache: npm
@@ -121,7 +121,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "paseo --version failed" }
 
       - name: Upload Windows x64 build
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: fork-desktop-windows-x64
           path: fork-desktop-artifact/
@@ -130,7 +130,7 @@ jobs:
 
       - name: Upload packaged smoke diagnostics
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: fork-desktop-smoke-windows-x64
           path: ${{ runner.temp }}/desktop-smoke
@@ -155,17 +155,17 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ needs.build.outputs.commit }}
           sparse-checkout: scripts
           persist-credentials: false
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: "22"
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: fork-desktop-windows-x64
           path: fork-desktop-artifact
