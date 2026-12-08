@@ -460,7 +460,6 @@ export const ru: TranslationResources = {
     providerSwitch: {
       switched: "Переключено с {{from}} на {{to}}",
       contextSummary: "Передано элементов: {{count}} ({{chars}} / {{budget}} симв.)",
-      nativeResume: "Продолжена та же сессия, вся история сохранена",
       trimmed: "Сокращено: {{reasons}}",
       reasonTailWindow: "более ранняя история вне окна",
       reasonCharBudget: "лимит символов",

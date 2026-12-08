@@ -73,7 +73,6 @@ import {
   type ImportableProviderSession,
   type ListImportableSessionsOptions,
   type ProviderSwitchContextSummary,
-  type ProviderSwitchHandoffMode,
   type ProviderSwitchTimelineItem,
   type ModelSwitchTimelineItem,
   RewindAppliedError,
@@ -109,14 +108,6 @@ import {
   prependHandoffAttachment,
   promptHasChatHistoryAttachment,
   renderProviderPromptText,
-  // FORK(same-harness-native-resume)
-  applyNativeSessionTransfer,
-  NATIVE_RESUME_HANDOFF,
-  planNativeResume,
-  resumedNatively,
-  type AppliedNativeSessionTransfer,
-  type NativeResumePlan,
-  type ProviderSwitchHandoffResult,
 } from "./provider-switch/index.js";
 import type { AgentOwner } from "./agent-owner.js";
 import type {
@@ -298,50 +289,6 @@ export interface SwitchAgentProviderInput {
     switched: SwitchAgentProviderResult,
     switchReservationToken: string,
   ) => Promise<void>;
-}
-
-// FORK(same-harness-native-resume)
-type SwitchTarget =
-  | { kind: "native_resume"; plan: NativeResumePlan }
-  | { kind: "text_handoff"; session: AgentSession };
-
-interface OpenedSwitchTarget {
-  session: AgentSession;
-  handoffMode: ProviderSwitchHandoffMode;
-}
-
-interface NativeSwitchSource {
-  fromProvider: AgentProvider;
-  fromPersistence: AgentPersistenceHandle | null;
-  launchEnv?: Record<string, string>;
-  cwd: string;
-}
-
-interface SwitchTargetLaunch {
-  agentId: string;
-  targetClient: AgentClient;
-  providerLaunchConfig: AgentSessionConfig;
-  launchContext: AgentLaunchContext;
-}
-
-function textHandoffSession(target: SwitchTarget): AgentSession | undefined {
-  return target.kind === "text_handoff" ? target.session : undefined;
-}
-
-function plannedSwitchPersistence(
-  target: SwitchTarget,
-  storedConfig: AgentSessionConfig,
-): AgentPersistenceHandle | null {
-  return target.kind === "native_resume"
-    ? target.plan.persistence
-    : normalizePersistenceForConfig(target.session.describePersistence(), storedConfig);
-}
-
-function handoffFor(
-  mode: ProviderSwitchHandoffMode,
-  textHandoff: ProviderSwitchHandoffResult,
-): ProviderSwitchHandoffResult {
-  return mode === "native_resume" ? NATIVE_RESUME_HANDOFF : textHandoff;
 }
 
 export interface SwitchAgentProviderResult {
@@ -2983,17 +2930,14 @@ export class AgentManager {
       markerRow?.item.type === "provider_switch"
         ? markerRow.item.fromProvider
         : source.fromProvider;
-    // FORK(same-harness-native-resume)
-    const handoff = resumedNatively(markerRow?.item)
-      ? NATIVE_RESUME_HANDOFF
-      : buildProviderSwitchHandoff({
-          rows: activeTail.rows.filter((row) => row.seq < activeHead.activeSegmentStartSeq),
-          hasOlder: activeTail.hasOlder,
-          fromProvider,
-          toProvider: input.toProvider,
-          agentTitle: source.persistedTitle,
-          cwd: source.cwd,
-        });
+    const handoff = buildProviderSwitchHandoff({
+      rows: activeTail.rows.filter((row) => row.seq < activeHead.activeSegmentStartSeq),
+      hasOlder: activeTail.hasOlder,
+      fromProvider,
+      toProvider: input.toProvider,
+      agentTitle: source.persistedTitle,
+      cwd: source.cwd,
+    });
     const result: SwitchAgentProviderResult = {
       agent,
       handoffPrompt: prependHandoffAttachment(input.prompt, handoff.attachment),
@@ -3151,15 +3095,13 @@ export class AgentManager {
         own: storedConfig.providerOptions,
       });
 
-      // FORK(same-harness-native-resume)
-      const targetLaunch: SwitchTargetLaunch = {
-        agentId,
-        targetClient,
-        providerLaunchConfig,
-        launchContext,
-      };
-      const target = await this.prepareSwitchTarget(targetLaunch, source, input.toProvider);
-      targetSession = textHandoffSession(target);
+      targetSession = await targetClient.createSession(providerLaunchConfig, launchContext);
+      await this.requireExternalMcpSupport(targetSession, providerLaunchConfig, launchContext);
+      const targetRuntimeInfo = await targetSession.getRuntimeInfo().catch(() => undefined);
+      const targetPersistence = normalizePersistenceForConfig(
+        targetSession.describePersistence(),
+        storedConfig,
+      );
 
       // Re-verify idle right before committing/closing the source session, then immediately
       // reserve exclusive switch admission without yielding so no turn or rewind can sneak in
@@ -3169,7 +3111,7 @@ export class AgentManager {
 
       // Read handoff AFTER reserving switch admission and settling any open rewind so
       // the marker context and first prompt reflect the exact active history.
-      const textHandoff = await this.buildActiveSwitchHandoff(
+      const handoff = await this.buildActiveSwitchHandoff(
         scope,
         existingLive,
         source,
@@ -3183,23 +3125,13 @@ export class AgentManager {
         fromModel: source.fromModel,
         toProvider: input.toProvider,
         toConfig: toSerializableAgentConfig(storedConfig),
-        targetPersistence: plannedSwitchPersistence(target, storedConfig),
-        context: handoffFor(target.kind, textHandoff).summary,
+        targetPersistence,
+        context: handoff.summary,
       });
 
       await this.closeLiveSessionForSwitch(existingLive, agentId);
       closedExisting = existingLive !== null;
       this.assertAcceptingAgentRegistrations();
-
-      // FORK(same-harness-native-resume)
-      const opened = await this.openSwitchTarget(targetLaunch, target);
-      targetSession = opened.session;
-      const handoff = handoffFor(opened.handoffMode, textHandoff);
-      const targetRuntimeInfo = await opened.session.getRuntimeInfo().catch(() => undefined);
-      const targetPersistence = normalizePersistenceForConfig(
-        opened.session.describePersistence(),
-        storedConfig,
-      );
 
       const markerItem: ProviderSwitchTimelineItem = {
         type: "provider_switch",
@@ -3210,8 +3142,6 @@ export class AgentManager {
         fromSessionId: source.fromPersistence?.sessionId ?? null,
         toSessionId: targetPersistence?.sessionId ?? null,
         context: handoff.summary,
-        // FORK(same-harness-native-resume)
-        handoffMode: opened.handoffMode,
       };
       const markerSeq = await this.commitProviderSwitchMarker(
         agentId,
@@ -3227,7 +3157,7 @@ export class AgentManager {
         source.fromPersistence,
       );
       handedToRegistration = true;
-      const switchedAgent = await this.registerSession(opened.session, storedConfig, agentId, {
+      const switchedAgent = await this.registerSession(targetSession, storedConfig, agentId, {
         launchedOptions,
         labels: source.labels,
         metadata: source.metadata,
@@ -3294,127 +3224,6 @@ export class AgentManager {
     );
     if (params.targetSession) {
       await this.closeUnregisteredSession(params.targetSession);
-    }
-  }
-
-  // FORK(same-harness-native-resume)
-  private async openSwitchTargetSession(
-    client: AgentClient,
-    config: AgentSessionConfig,
-    launchContext: AgentLaunchContext,
-  ): Promise<AgentSession> {
-    const session = await client.createSession(config, launchContext);
-    await this.requireExternalMcpSupport(session, config, launchContext);
-    return session;
-  }
-
-  // FORK(same-harness-native-resume)
-  private async planNativeSwitchResume(params: {
-    agentId: string;
-    source: NativeSwitchSource;
-    targetClient: AgentClient;
-    targetEnv: Record<string, string> | undefined;
-    toProvider: AgentProvider;
-  }): Promise<NativeResumePlan | null> {
-    const { agentId, source } = params;
-    try {
-      const sourceClient = this.clients.get(source.fromProvider);
-      const decision = await planNativeResume({
-        source: await sourceClient?.describeNativeSessionStore?.(source.launchEnv),
-        target: await params.targetClient.describeNativeSessionStore?.(params.targetEnv),
-        persistence: source.fromPersistence,
-        toProvider: params.toProvider,
-        cwd: source.cwd,
-      });
-      if (decision.kind === "native_resume") return decision.plan;
-      if (decision.reason === "no_session" || decision.reason === "transcript_missing") {
-        this.logger.warn(
-          { agentId, reason: decision.reason },
-          "Cannot resume the session natively; handing off a chat history summary",
-        );
-      }
-    } catch (error) {
-      this.logger.warn(
-        { err: error, agentId },
-        "Cannot plan a native session resume; handing off a chat history summary",
-      );
-    }
-    return null;
-  }
-
-  // FORK(same-harness-native-resume)
-  /** The resumed session, or a new one with a chat history summary when the resume fails. */
-  // A text handoff opens the target before the source closes, so a failed launch leaves the
-  // source running. A native resume can only open the session once the source released it.
-  private async prepareSwitchTarget(
-    launch: SwitchTargetLaunch,
-    source: NativeSwitchSource,
-    toProvider: AgentProvider,
-  ): Promise<SwitchTarget> {
-    const plan = await this.planNativeSwitchResume({
-      agentId: launch.agentId,
-      source,
-      targetClient: launch.targetClient,
-      targetEnv: launch.launchContext.env,
-      toProvider,
-    });
-    if (plan) return { kind: "native_resume", plan };
-    const session = await this.openSwitchTargetSession(
-      launch.targetClient,
-      launch.providerLaunchConfig,
-      launch.launchContext,
-    );
-    return { kind: "text_handoff", session };
-  }
-
-  // FORK(same-harness-native-resume)
-  private async openSwitchTarget(
-    launch: SwitchTargetLaunch,
-    target: SwitchTarget,
-  ): Promise<OpenedSwitchTarget> {
-    if (target.kind === "text_handoff") {
-      return { session: target.session, handoffMode: "text_handoff" };
-    }
-    return this.openNativeSwitchTarget({ ...launch, plan: target.plan });
-  }
-
-  // FORK(same-harness-native-resume)
-  private async openNativeSwitchTarget(
-    params: SwitchTargetLaunch & { plan: NativeResumePlan },
-  ): Promise<OpenedSwitchTarget> {
-    const { targetClient, providerLaunchConfig, launchContext } = params;
-    const resumed = await this.resumeNativeSwitchSession(params);
-    if (resumed) {
-      await this.requireExternalMcpSupport(resumed, providerLaunchConfig, launchContext);
-      return { session: resumed, handoffMode: "native_resume" };
-    }
-    const session = await this.openSwitchTargetSession(
-      targetClient,
-      providerLaunchConfig,
-      launchContext,
-    );
-    return { session, handoffMode: "text_handoff" };
-  }
-
-  // FORK(same-harness-native-resume)
-  private async resumeNativeSwitchSession(
-    params: SwitchTargetLaunch & { plan: NativeResumePlan },
-  ): Promise<AgentSession | null> {
-    let transfer: AppliedNativeSessionTransfer | null = null;
-    try {
-      transfer = await applyNativeSessionTransfer(params.plan);
-      return await params.targetClient.resumeSession(
-        params.plan.persistence,
-        params.providerLaunchConfig,
-        params.launchContext,
-      );
-    } catch (error) {
-      this.logger.warn(
-        { err: error, agentId: params.agentId },
-        "Native session resume failed; handing off a chat history summary",
-      );
-      await transfer?.undo().catch(() => undefined);
-      return null;
     }
   }
 
@@ -5038,20 +4847,18 @@ export class AgentManager {
     );
     if (hasAcceptedSegmentPrompt) return prompt;
 
-    const markerPage = await this.timeline.fetch(scope, {
-      direction: "before",
-      cursor: { epoch: head.epoch, seq: head.activeSegmentStartSeq + 1 },
-      limit: 1,
-    });
-    const markerRow = markerPage.rows.find((r) => r.seqStart === head.activeSegmentStartSeq);
-    // FORK(same-harness-native-resume)
-    if (resumedNatively(markerRow?.item)) return prompt;
     const beforePage = await this.timeline.fetch(scope, {
       direction: "before",
       cursor: { epoch: head.epoch, seq: head.activeSegmentStartSeq },
       limit: HANDOFF_TAIL_LIMIT,
       wholeTurns: true,
     });
+    const markerPage = await this.timeline.fetch(scope, {
+      direction: "before",
+      cursor: { epoch: head.epoch, seq: head.activeSegmentStartSeq + 1 },
+      limit: 1,
+    });
+    const markerRow = markerPage.rows.find((r) => r.seqStart === head.activeSegmentStartSeq);
     const fromProvider =
       markerRow?.item.type === "provider_switch" ? markerRow.item.fromProvider : agent.provider;
     const stored = this.registry ? await this.registry.get(agent.id) : null;
