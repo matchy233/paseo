@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { Pencil } from "lucide-react-native";
+import Pencil from "lucide-react-native/icons/pencil";
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
 import { SshDestinationModal } from "@/hosts/ssh-destination-modal";
 import { SettingsSection } from "@/components/settings/headings/settings-section";
