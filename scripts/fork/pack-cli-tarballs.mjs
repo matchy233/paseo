@@ -78,17 +78,33 @@ export function reachableInternalPackages(packages, entry) {
   return [...reachable];
 }
 
-export function partitionShipped(reachableNames, changedPathsByPackage) {
-  const shipped = [];
-  const fromNpm = [];
-  for (const name of reachableNames) {
-    if ((changedPathsByPackage[name] ?? []).length > 0) {
-      shipped.push(name);
-    } else {
-      fromNpm.push(name);
+// A package taken from npm pins its internal dependencies to upstream's versions, so anything that
+// depends on a shipped package ships too. The CLI always ships: the daemon's update source is the
+// fixed `paseo-cli.tgz` asset of the latest release.
+export function partitionShipped(packages, entry, changedPathsByPackage) {
+  const reachable = reachableInternalPackages(packages, entry);
+  const shipped = new Set(
+    reachable.filter((name) => name === entry || (changedPathsByPackage[name] ?? []).length > 0),
+  );
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const name of reachable) {
+      if (shipped.has(name)) {
+        continue;
+      }
+      if (
+        internalDependencyNames(packages[name] ?? {}).some((dependency) => shipped.has(dependency))
+      ) {
+        shipped.add(name);
+        grew = true;
+      }
     }
   }
-  return { shipped, fromNpm };
+  return {
+    shipped: reachable.filter((name) => shipped.has(name)),
+    fromNpm: reachable.filter((name) => !shipped.has(name)),
+  };
 }
 
 export function siblingUrl(baseUrl, packageName) {
@@ -259,7 +275,7 @@ function run() {
       changedPathsForPackage(rootDir, tag, packages[name].path),
     );
   }
-  const { shipped, fromNpm } = partitionShipped(reachable, changedPathsByPackage);
+  const { shipped, fromNpm } = partitionShipped(packages, CLI_PACKAGE, changedPathsByPackage);
 
   console.log(
     `Base version ${core}; shipping ${shipped.length} packages, taking ${fromNpm.length} from npm`,
