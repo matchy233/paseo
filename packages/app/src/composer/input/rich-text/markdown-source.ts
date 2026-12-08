@@ -370,6 +370,31 @@ function normalizeDetached(state: EditorState, revealed: TextRange[]): Transacti
   return tr.setMeta(markdownSourceKey, shown).setMeta("addToHistory", false);
 }
 
+/**
+ * Undo and redo put the caret at the end of the first changed step, which can
+ * fall between shown text and its markers, like before the `](url)` of a link.
+ * A caret that arrives at a styled edge stays outside its markers.
+ */
+function caretOutsideEdgeMarkers(state: EditorState): Transaction | null {
+  const type = state.schema.marks[MARKDOWN_SOURCE_MARK];
+  const { selection } = state;
+  if (!type || !(selection instanceof TextSelection) || !selection.empty) return null;
+  const pos = selection.from;
+  const region = sourceRegions(state.doc, type).find(({ from, to }) => pos > from && pos < to);
+  if (!region) return null;
+  const { units } = regionUnits(state.doc, region);
+  const offset = pos - region.from;
+  const onlyMarkers = (slice: ReadonlyArray<InlineUnit | null>) => slice.every((u) => u === null);
+  let target: number | null = null;
+  if (onlyMarkers(units.slice(offset))) target = region.to;
+  else if (onlyMarkers(units.slice(0, offset))) target = region.from;
+  if (target === null) return null;
+  return state.tr
+    .setSelection(TextSelection.create(state.doc, target))
+    .setMeta(markdownSourceKey, markdownSourceKey.getState(state)?.revealed ?? [])
+    .setMeta("addToHistory", false);
+}
+
 /** Parses the source `normalizeDetached` revealed, leaving the document the history knows. */
 function collapseRevealed(state: EditorState, revealed: TextRange[]): Transaction {
   const tr = state.tr;
@@ -606,6 +631,8 @@ const MarkdownSourceHistoryExtension = Extension.create({
         ? null
         : normalizeDetached(editor.state, source?.revealed ?? []);
       if (tr) next(tr);
+      const caret = caretOutsideEdgeMarkers(editor.state);
+      if (caret) next(caret);
       return;
     }
     const recordedEdit =
