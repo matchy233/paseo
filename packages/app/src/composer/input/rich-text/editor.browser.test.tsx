@@ -150,4 +150,26 @@ describe("ComposerEditor web rich text behavior", () => {
     );
     expect(openExternalUrlMock).toHaveBeenCalledWith("https://paseo.sh/docs/v2");
   });
+
+  it("types after a pasted link, not into its label, once the paste is undone and redone", async () => {
+    const editor = mountEditor("");
+    editor.el.focus();
+    await userEvent.keyboard("Investigate: replace this. Thanks");
+    act(() => editor.ref.current?.setSelection({ start: 13, end: 25 }));
+    const pasteData = new DataTransfer();
+    pasteData.setData("text/html", '<a href="https://example.com/issues/1">this FR</a>');
+    pasteData.setData("text/plain", "this FR");
+    editor.el.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: pasteData }),
+    );
+    await userEvent.keyboard("{Control>}z{/Control}");
+    expect(editor.ref.current?.getText()).toBe("Investigate: replace this. Thanks");
+    await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
+
+    await userEvent.keyboard(" next");
+
+    expect(editor.ref.current?.getText()).toBe(
+      "Investigate: [this FR](https://example.com/issues/1) next. Thanks",
+    );
+  });
 });
