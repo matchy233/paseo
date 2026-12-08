@@ -5,7 +5,6 @@ import type {
   AgentTimelineItem,
   JsonValue,
   ProviderSwitchContextSummary,
-  ProviderSwitchHandoffMode,
   ToolCallDetail,
   UploadedImage,
   McpToolIdentity,
@@ -113,8 +112,6 @@ export interface ProviderSwitchItem {
   fromSessionId?: string | null;
   toSessionId?: string | null;
   context?: ProviderSwitchContextSummary;
-  // FORK(same-harness-native-resume)
-  handoffMode?: ProviderSwitchHandoffMode;
 }
 
 export function createPendingProviderSwitchItem(params: {
@@ -1807,8 +1804,6 @@ function reduceTimelineProviderSwitch(
     ...(item.fromSessionId !== undefined ? { fromSessionId: item.fromSessionId } : {}),
     ...(item.toSessionId !== undefined ? { toSessionId: item.toSessionId } : {}),
     context: item.context,
-    // FORK(same-harness-native-resume)
-    ...(item.handoffMode !== undefined ? { handoffMode: item.handoffMode } : {}),
   };
 
   // Defense in depth: if an unanchored optimistic user message is already at the tail,

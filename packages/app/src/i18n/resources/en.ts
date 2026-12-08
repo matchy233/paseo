@@ -465,7 +465,6 @@ export const en = {
     providerSwitch: {
       switched: "Switched from {{from}} to {{to}}",
       contextSummary: "{{count}} items transferred ({{chars}} / {{budget}} chars)",
-      nativeResume: "Same session continued, full history kept",
       trimmed: "Trimmed: {{reasons}}",
       reasonTailWindow: "older history beyond window",
       reasonCharBudget: "character budget",

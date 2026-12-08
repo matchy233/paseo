@@ -471,7 +471,6 @@ export const es: TranslationResources = {
     providerSwitch: {
       switched: "Cambiado de {{from}} a {{to}}",
       contextSummary: "{{count}} elementos transferidos ({{chars}} / {{budget}} caracteres)",
-      nativeResume: "Misma sesión continuada, historial completo conservado",
       trimmed: "Recortado: {{reasons}}",
       reasonTailWindow: "historial anterior fuera de la ventana",
       reasonCharBudget: "límite de caracteres",

@@ -940,8 +940,6 @@ export const AgentTimelineItemPayloadSchema: z.ZodType<AgentTimelineItem, unknow
       budgetChars: z.number().int().nonnegative(),
       omittedReasons: z.array(z.string()).optional(),
     }),
-    // FORK(same-harness-native-resume)
-    handoffMode: z.enum(["native_resume", "text_handoff"]).optional(),
   }),
   // FORK(model-switch-divider)
   z.object({

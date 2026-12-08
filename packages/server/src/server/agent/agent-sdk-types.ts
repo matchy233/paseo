@@ -12,7 +12,6 @@ import {
   type ModelSwitchTimelineItem,
   type ProviderOptions,
   type ProviderSwitchContextSummary,
-  type ProviderSwitchHandoffMode,
   type ProviderSwitchTimelineItem,
   type ToolPolicy,
 } from "@getpaseo/protocol/agent-types";
@@ -39,7 +38,6 @@ export type {
   McpToolIdentity,
   ModelSwitchTimelineItem,
   ProviderSwitchContextSummary,
-  ProviderSwitchHandoffMode,
   ProviderSwitchTimelineItem,
 };
 
@@ -222,17 +220,6 @@ export interface AgentPersistenceHandle {
   /** Provider specific handle (Codex thread id, Claude resume token, etc). */
   nativeHandle?: string;
   metadata?: AgentMetadata;
-}
-
-// FORK(same-harness-native-resume)
-/**
- * A harness's session transcript store. `apiBackend` identifies the API the harness talks to: a
- * session carries provider-signed content (thinking signatures) that only that backend accepts.
- */
-export interface NativeSessionStore {
-  harness: "claude";
-  configDir: string;
-  apiBackend: string;
 }
 
 export type AgentPromptContentBlock =
@@ -1149,13 +1136,6 @@ export interface AgentClient {
    * Called before Paseo clears its archived flag so provider resume can succeed.
    */
   unarchiveNativeSession?(handle: AgentPersistenceHandle): Promise<void>;
-  // FORK(same-harness-native-resume)
-  /**
-   * Where this client's harness keeps the transcripts its sessions resume from, for a process
-   * launched with `launchEnv`. A provider switch between two stores of one harness and API backend
-   * resumes the same native session instead of handing off a chat history summary.
-   */
-  describeNativeSessionStore?(launchEnv?: Record<string, string>): Promise<NativeSessionStore>;
   /**
    * Release any provider-owned resources held by this client (background
    * processes, sockets, cached subprocesses, etc.). Called when the daemon

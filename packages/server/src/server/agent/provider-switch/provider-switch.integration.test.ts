@@ -1,15 +1,7 @@
 import { randomUUID } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { join } from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { createTestLogger } from "../../../test-utils/test-logger.js";
 import { AgentManager, AgentProviderSwitchStartError } from "../agent-manager.js";
@@ -33,10 +25,7 @@ import type {
   AgentSessionConfig,
   AgentStreamEvent,
   ConversationRewindResult,
-  NativeSessionStore,
 } from "../agent-sdk-types.js";
-import { claudeProjectDir } from "../providers/claude/project-dir.js";
-import { describeClaudeSessionStore } from "../providers/claude/session-transfer.js";
 import { renderProviderPromptText } from "./index.js";
 
 const BASE_CAPABILITIES = {
@@ -70,7 +59,6 @@ class FakeSession implements AgentSession {
   private readonly onClose?: () => Promise<void> | void;
   private readonly persistAfterFirstTurn: boolean;
   private readonly echoBeforeStartResolves: boolean;
-  private readonly transcript: AgentStreamEvent[] | undefined;
 
   constructor(params: {
     id: string;
@@ -84,7 +72,6 @@ class FakeSession implements AgentSession {
       options?: AgentRunOptions,
     ) => Promise<void> | void;
     onClose?: () => Promise<void> | void;
-    transcript?: AgentStreamEvent[];
   }) {
     this.id = params.id;
     this.provider = params.provider;
@@ -93,11 +80,9 @@ class FakeSession implements AgentSession {
     this.echoBeforeStartResolves = params.echoBeforeStartResolves ?? false;
     this.onStartTurn = params.onStartTurn;
     this.onClose = params.onClose;
-    this.transcript = params.transcript;
   }
 
   emit(event: AgentStreamEvent): void {
-    if (event.type === "timeline") this.transcript?.push(event);
     for (const listener of this.listeners) listener(event);
   }
 
@@ -165,9 +150,7 @@ class FakeSession implements AgentSession {
   }
 
   async *stream(): AsyncGenerator<AgentStreamEvent> {}
-  async *streamHistory(): AsyncGenerator<AgentStreamEvent> {
-    yield* this.transcript ?? [];
-  }
+  async *streamHistory(): AsyncGenerator<AgentStreamEvent> {}
 
   async revertConversation(): Promise<ConversationRewindResult> {
     return { kind: "after", retainedMessageId: null };
@@ -208,14 +191,9 @@ class FakeSession implements AgentSession {
 class FakeClient implements AgentClient {
   readonly capabilities = BASE_CAPABILITIES;
   readonly createdSessions: FakeSession[] = [];
-  readonly resumedHandles: AgentPersistenceHandle[] = [];
   resumeCalls = 0;
   available = true;
   failNextCreate: Error | null = null;
-  failNextResume: Error | null = null;
-  /** Session transcripts by session id, shared by clients whose sessions resume each other's. */
-  transcripts: Map<string, AgentStreamEvent[]> | null = null;
-  describeNativeSessionStore?: (launchEnv?: Record<string, string>) => Promise<NativeSessionStore>;
   initialPersistenceNull = false;
   persistAfterFirstTurn = false;
   echoBeforeStartResolves = false;
@@ -250,7 +228,6 @@ class FakeClient implements AgentClient {
       onStartTurn: (activeSession, prompt, options) =>
         this.onStartTurn?.(activeSession, prompt, options),
       onClose: () => this.onClose?.(),
-      transcript: this.transcriptFor(id),
     });
     this.createdSessions.push(session);
     return session;
@@ -258,28 +235,14 @@ class FakeClient implements AgentClient {
 
   async resumeSession(handle: AgentPersistenceHandle): Promise<AgentSession> {
     this.resumeCalls += 1;
-    if (this.failNextResume) {
-      const error = this.failNextResume;
-      this.failNextResume = null;
-      throw error;
-    }
-    this.resumedHandles.push(handle);
     const session = new FakeSession({
       id: handle.sessionId,
       provider: this.provider,
       initialPersistence: handle,
       onStartTurn: this.onStartTurn,
-      transcript: this.transcriptFor(handle.sessionId),
     });
     this.createdSessions.push(session);
     return session;
-  }
-
-  private transcriptFor(sessionId: string): AgentStreamEvent[] | undefined {
-    if (!this.transcripts) return undefined;
-    const transcript = this.transcripts.get(sessionId) ?? [];
-    this.transcripts.set(sessionId, transcript);
-    return transcript;
   }
 }
 
@@ -296,12 +259,11 @@ function createHarness() {
   const codex = new FakeClient("codex");
   const pi = new FakeClient("pi");
   const definitions = buildProviderRegistry(logger);
-  const claudeTesla = new FakeClient("claude-tesla");
   const manager = new AgentManager({
     logger,
     registry: storage,
     timeline,
-    clients: { claude, codex, pi, "claude-tesla": claudeTesla },
+    clients: { claude, codex, pi },
     providerDefinitions: {
       claude: definitions.claude,
       codex: definitions.codex,
@@ -312,79 +274,7 @@ function createHarness() {
     await manager.flush().catch(() => undefined);
     await timeline.close().catch(() => undefined);
   });
-  return { dir, cwd, logger, db, timeline, storage, claude, codex, pi, claudeTesla, manager };
-}
-
-type Harness = ReturnType<typeof createHarness>;
-
-function tempDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
-}
-
-/** Two Claude Code accounts: `claude` on one config dir, `claude-tesla` on another or the same. */
-function createAccountsHarness(options: { sharedConfigDir?: boolean } = {}) {
-  const harness = createHarness();
-  const workConfigDir = tempDir("paseo-claude-work-");
-  const teslaConfigDir = options.sharedConfigDir ? workConfigDir : tempDir("paseo-claude-tesla-");
-  harness.claude.describeNativeSessionStore = () =>
-    describeClaudeSessionStore({ CLAUDE_CONFIG_DIR: workConfigDir });
-  harness.claudeTesla.describeNativeSessionStore = () =>
-    describeClaudeSessionStore({ CLAUDE_CONFIG_DIR: teslaConfigDir });
-  const transcripts = new Map<string, AgentStreamEvent[]>();
-  harness.claude.transcripts = transcripts;
-  harness.claudeTesla.transcripts = transcripts;
-  return { ...harness, workConfigDir, teslaConfigDir };
-}
-
-async function writeClaudeTranscript(input: {
-  configDir: string;
-  cwd: string;
-  sessionId: string;
-}): Promise<string> {
-  const projectDir = await claudeProjectDir(input.cwd, { configDir: input.configDir });
-  mkdirSync(projectDir, { recursive: true });
-  const transcript = join(projectDir, `${input.sessionId}.jsonl`);
-  writeFileSync(transcript, '{"type":"user","message":"Analyze auth.ts"}\n');
-  return transcript;
-}
-
-function transcriptIn(configDir: string, sourceTranscript: string): string {
-  return join(
-    configDir,
-    "projects",
-    basename(dirname(sourceTranscript)),
-    basename(sourceTranscript),
-  );
-}
-
-async function userMessageTexts(timeline: Harness["timeline"], agentId: string) {
-  return (await timeline.readRows({ agentId })).flatMap((row) =>
-    row.item.type === "user_message" ? [row.item.text] : [],
-  );
-}
-
-async function switchMarkerItem(timeline: Harness["timeline"], agentId: string) {
-  const rows = await timeline.readRows({ agentId });
-  return rows.find((row) => row.item.type === "provider_switch")?.item;
-}
-
-async function createClaudeAgentWithTranscript(
-  harness: ReturnType<typeof createAccountsHarness>,
-  options: { writeTranscript: boolean } = { writeTranscript: true },
-) {
-  const agentId = randomUUID();
-  await harness.manager.createAgent({ provider: "claude", cwd: harness.cwd }, agentId, {});
-  await runAndWaitIdle(harness.manager, agentId, "Analyze auth.ts", "msg-c1");
-  const transcript = options.writeTranscript
-    ? await writeClaudeTranscript({
-        configDir: harness.workConfigDir,
-        cwd: harness.cwd,
-        sessionId: "claude-sess-1",
-      })
-    : null;
-  return { agentId, transcript };
+  return { dir, cwd, logger, db, timeline, storage, claude, codex, pi, manager };
 }
 
 async function runAndWaitIdle(
@@ -845,177 +735,6 @@ describe("AgentManager provider switching", () => {
     }
     const done = await manager.waitForAgentEvent(created.id);
     expect(done.status).toBe("idle");
-  });
-});
-
-describe("AgentManager provider switching between Claude Code accounts", () => {
-  it("resumes the same session on the other account, so nothing is summarized, duplicated or lost on reload", async () => {
-    const harness = createAccountsHarness();
-    const { manager, storage, timeline, claude, claudeTesla, teslaConfigDir } = harness;
-    const { agentId, transcript } = await createClaudeAgentWithTranscript(harness);
-
-    const switched = await manager.switchAgentProvider(agentId, {
-      toProvider: "claude-tesla",
-      prompt: "Rewrite it",
-      messageId: "msg-sw1",
-    });
-
-    expect(claude.createdSessions[0]!.closed).toBe(true);
-    expect(claudeTesla.resumedHandles).toEqual([
-      expect.objectContaining({ provider: "claude-tesla", sessionId: "claude-sess-1" }),
-    ]);
-    expect(claudeTesla.createdSessions).toHaveLength(1);
-    expect(readFileSync(transcriptIn(teslaConfigDir, transcript!), "utf8")).toBe(
-      readFileSync(transcript!, "utf8"),
-    );
-    expect(switched.handoffPrompt).toBe("Rewrite it");
-    expect(await switchMarkerItem(timeline, agentId)).toMatchObject({
-      fromProvider: "claude",
-      toProvider: "claude-tesla",
-      fromSessionId: "claude-sess-1",
-      toSessionId: "claude-sess-1",
-      handoffMode: "native_resume",
-    });
-
-    await runAndWaitIdle(manager, agentId, switched.handoffPrompt, "msg-sw1");
-    const delivered = claudeTesla.createdSessions[0]!.receivedPrompts[0]!.prompt;
-    expect(renderProviderPromptText(delivered)).toBe("Rewrite it");
-    expect(await userMessageTexts(timeline, agentId)).toEqual(["Analyze auth.ts", "Rewrite it"]);
-
-    await expect(manager.reconcileProviderHistory(agentId)).resolves.toEqual({ kind: "unchanged" });
-    expect(await userMessageTexts(timeline, agentId)).toEqual(["Analyze auth.ts", "Rewrite it"]);
-
-    const stored = await storage.get(agentId);
-    expect(stored?.provider).toBe("claude-tesla");
-    expect(stored?.persistence).toMatchObject({
-      provider: "claude-tesla",
-      sessionId: "claude-sess-1",
-    });
-    const owners = await storage.listByProviderSession("claude-tesla", "claude-sess-1");
-    expect(owners.map((record) => record.id)).toEqual([agentId]);
-    const previousOwners = await storage.listByProviderSession("claude", "claude-sess-1", {
-      includePreviousSessions: true,
-    });
-    expect(previousOwners.map((record) => record.id)).toEqual([agentId]);
-  });
-
-  it("resumes in place when both accounts share one config dir", async () => {
-    const harness = createAccountsHarness({ sharedConfigDir: true });
-    const { agentId, transcript } = await createClaudeAgentWithTranscript(harness);
-
-    const switched = await harness.manager.switchAgentProvider(agentId, {
-      toProvider: "claude-tesla",
-      prompt: "Rewrite it",
-      messageId: "msg-sw1",
-    });
-
-    expect(harness.claudeTesla.resumedHandles).toHaveLength(1);
-    expect(readdirSync(dirname(transcript!))).toEqual(["claude-sess-1.jsonl"]);
-    expect(switched.handoffPrompt).toBe("Rewrite it");
-    expect(await switchMarkerItem(harness.timeline, agentId)).toMatchObject({
-      handoffMode: "native_resume",
-    });
-  });
-
-  it("hands off a chat history summary when the source transcript is not on disk", async () => {
-    const harness = createAccountsHarness();
-    const { agentId } = await createClaudeAgentWithTranscript(harness, { writeTranscript: false });
-
-    const switched = await harness.manager.switchAgentProvider(agentId, {
-      toProvider: "claude-tesla",
-      prompt: "Rewrite it",
-      messageId: "msg-sw1",
-    });
-
-    expect(harness.claudeTesla.resumeCalls).toBe(0);
-    expect(harness.claudeTesla.createdSessions).toHaveLength(1);
-    expect(renderProviderPromptText(switched.handoffPrompt)).toContain("<chat-history-summary>");
-    expect(await switchMarkerItem(harness.timeline, agentId)).toMatchObject({
-      toSessionId: "claude-tesla-sess-1",
-      handoffMode: "text_handoff",
-    });
-  });
-
-  it("removes the copied transcript and hands off a summary when the other account cannot resume", async () => {
-    const harness = createAccountsHarness();
-    const { manager, timeline, claudeTesla, teslaConfigDir } = harness;
-    const { agentId, transcript } = await createClaudeAgentWithTranscript(harness);
-    claudeTesla.failNextResume = new Error("Claude Code could not resume the session");
-
-    const switched = await manager.switchAgentProvider(agentId, {
-      toProvider: "claude-tesla",
-      prompt: "Rewrite it",
-      messageId: "msg-sw1",
-    });
-
-    expect(existsSync(transcriptIn(teslaConfigDir, transcript!))).toBe(false);
-    expect(switched.agent.provider).toBe("claude-tesla");
-    expect(renderProviderPromptText(switched.handoffPrompt)).toContain("<chat-history-summary>");
-    expect(await switchMarkerItem(timeline, agentId)).toMatchObject({
-      toSessionId: "claude-tesla-sess-1",
-      handoffMode: "text_handoff",
-    });
-    await runAndWaitIdle(manager, agentId, switched.handoffPrompt, "msg-sw1");
-    expect(await userMessageTexts(timeline, agentId)).toEqual(["Analyze auth.ts", "Rewrite it"]);
-  });
-
-  it("keeps handing off a summary when switching to another harness", async () => {
-    const harness = createAccountsHarness();
-    const { agentId } = await createClaudeAgentWithTranscript(harness);
-
-    const switched = await harness.manager.switchAgentProvider(agentId, {
-      toProvider: "codex",
-      prompt: "Rewrite it",
-      messageId: "msg-sw1",
-    });
-
-    expect(harness.codex.resumeCalls).toBe(0);
-    expect(renderProviderPromptText(switched.handoffPrompt)).toContain("<chat-history-summary>");
-    expect(await switchMarkerItem(harness.timeline, agentId)).toMatchObject({
-      handoffMode: "text_handoff",
-    });
-  });
-
-  it("sends no summary when the switch or its first prompt is retried after a native resume", async () => {
-    const harness = createAccountsHarness();
-    const { manager, claudeTesla } = harness;
-    let failFirstTurn = true;
-    claudeTesla.onStartTurn = () => {
-      if (failFirstTurn) {
-        failFirstTurn = false;
-        throw new Error("Transient start error");
-      }
-    };
-    const { agentId } = await createClaudeAgentWithTranscript(harness);
-    await manager.switchAgentProvider(agentId, {
-      toProvider: "claude-tesla",
-      prompt: "Rewrite it",
-      messageId: "msg-sw1",
-    });
-
-    const repeated = await manager.switchAgentProvider(agentId, {
-      toProvider: "claude-tesla",
-      prompt: "Rewrite it",
-      messageId: "msg-sw1",
-    });
-    expect(repeated.handoffPrompt).toBe("Rewrite it");
-    await expect(
-      (async () => {
-        const dispatch = await startAgentRun(
-          manager,
-          agentId,
-          repeated.handoffPrompt,
-          createTestLogger(),
-          { runOptions: { clientMessageId: "msg-sw1" } },
-        );
-        if (dispatch.disposition === "turn_started") await dispatch.started;
-      })(),
-    ).rejects.toThrow("Transient start error");
-    await manager.flush();
-
-    await runAndWaitIdle(manager, agentId, "Rewrite it again", "msg-sw2");
-    const delivered = claudeTesla.createdSessions[0]!.receivedPrompts[1]!.prompt;
-    expect(renderProviderPromptText(delivered)).toBe("Rewrite it again");
   });
 });
 
