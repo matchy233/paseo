@@ -1,6 +1,8 @@
 import { SidebarViewSlot } from "@/plugins/sidebar-view";
 import { useAddHost } from "@/hosts/add-host";
 import type { LucideIcon } from "lucide-react-native";
+import { router, usePathname } from "expo-router";
+import CalendarClock from "lucide-react-native/icons/calendar-clock";
 import CircleArrowUp from "lucide-react-native/icons/circle-arrow-up";
 import CircleGauge from "lucide-react-native/icons/circle-gauge";
 import FolderPlus from "lucide-react-native/icons/folder-plus";
@@ -104,7 +106,11 @@ import { useOwnsWindowChromeCorner, WindowChromeSafeArea } from "@/utils/desktop
 import { useCloseAgentListGesture } from "@/mobile-panels/gestures";
 import { useLeftPanelWidth } from "@/mobile-panels/provider";
 import { MobilePanelOverlay } from "@/mobile-panels/presentation";
-import { buildSettingsHostSectionRoute, buildSettingsSectionRoute } from "@/utils/host-routes";
+import {
+  buildSchedulesRoute,
+  buildSettingsHostSectionRoute,
+  buildSettingsSectionRoute,
+} from "@/utils/host-routes";
 import { useActiveWorkspaceSelection } from "@/stores/navigation-active-workspace-store";
 import { openSettingsFromSidebar } from "@/navigation/settings-navigation";
 import { UsageSidebarItem, UsageSidebarRoot, useUsageSummary, useOpenSidebarUsage } from "@/usage";
@@ -461,6 +467,7 @@ function SidebarFooter({
   handleManageHosts,
   handleOpenHostSettings,
   onBeforeNavigate,
+  showSchedules = false,
 }: {
   handleOpenProject: () => void;
   handleSettings: () => void;
@@ -475,7 +482,15 @@ function SidebarFooter({
   handleManageHosts: () => void;
   handleOpenHostSettings: (serverId: string) => void;
   onBeforeNavigate?: () => void;
+  showSchedules?: boolean;
 }) {
+  const { t } = useTranslation();
+  const pathname = usePathname();
+  const schedulesLabel = t(builtinSidebarNavLabelKey("schedules"));
+  const handleSchedules = useCallback(() => {
+    onBeforeNavigate?.();
+    router.push(buildSchedulesRoute());
+  }, [onBeforeNavigate]);
   const newAgentKeys = useShortcutKeys("paseo/project.open");
   const settingsKeys = useShortcutKeys("paseo/settings.toggle");
   const isCompactLayout = useIsCompactFormFactor();
@@ -492,10 +507,12 @@ function SidebarFooter({
         controlSize: TOOLBAR_CONTROL_SIZES[controlSizingForLayout(isCompactLayout)],
         rowPadding: FOOTER_ROW_PADDING,
         actions: SIDEBAR_FOOTER_ACTIONS.filter(
-          (action) => action !== "update-hosts" || showHostUpdate,
+          (action) =>
+            (action !== "update-hosts" || showHostUpdate) &&
+            (action !== "schedules" || showSchedules),
         ),
       }),
-    [rowWidth, isCompactLayout, showHostUpdate],
+    [rowWidth, isCompactLayout, showHostUpdate, showSchedules],
   );
   const isInline = (action: SidebarFooterAction) => inline.includes(action);
 
@@ -526,6 +543,15 @@ function SidebarFooter({
               onOpenHostSettings={handleOpenHostSettings}
             />
           ) : null}
+          {isInline("schedules") ? (
+            <FooterIconButton
+              onPress={handleSchedules}
+              testID="sidebar-schedules"
+              label={schedulesLabel}
+              icon={CalendarClock}
+              active={pathname.includes("/schedules")}
+            />
+          ) : null}
           {isInline("update-hosts") ? (
             <FooterIconButton
               onPress={hostUpdate.onPress}
@@ -542,10 +568,12 @@ function SidebarFooter({
             <SidebarFooterOverflowMenu
               actions={overflow}
               labels={labels}
+              schedulesLabel={schedulesLabel}
               onAddProject={handleOpenProject}
               onSettings={handleSettings}
               onAddHost={handleAddHost}
               onManageHosts={handleManageHosts}
+              onSchedules={handleSchedules}
               onOpenHostSettings={handleOpenHostSettings}
               hostUpdate={hostUpdate}
             />
@@ -898,7 +926,13 @@ function DesktopSidebar({
   const showsChromeRow = ownsTopLeft || Boolean(DEV_BUILD_LABEL);
   // With every top item hidden the sidebar starts at the Workspaces section, as before the
   // nav scroller existed: no strip above it and no divider below it.
-  const hasNavRows = useVisibleSidebarNavItems().length > 0;
+  const visibleNavItems = useVisibleSidebarNavItems();
+  const hasNavRows = visibleNavItems.some(
+    (item) => item.kind === "plugin" || item.id !== "schedules",
+  );
+  const showSchedules = visibleNavItems.some(
+    (item) => item.kind !== "plugin" && item.id === "schedules",
+  );
   const showsDragStrip = hasNavRows && !showsChromeRow && !inTopBand;
   return (
     <MobilePanelOverlay
@@ -936,7 +970,11 @@ function DesktopSidebar({
           </View>
           {hasNavRows ? (
             <SidebarNavScroll closeGestureRef={closeGestureRef}>
-              <SidebarNavRows style={styles.sidebarHeaderGroup} onBeforeNavigate={closeSidebar} />
+              <SidebarNavRows
+                style={styles.sidebarHeaderGroup}
+                onBeforeNavigate={closeSidebar}
+                includeSchedules={false}
+              />
             </SidebarNavScroll>
           ) : null}
 
@@ -981,6 +1019,7 @@ function DesktopSidebar({
             handleManageHosts={handleManageHosts}
             handleOpenHostSettings={handleOpenHostSettings}
             onBeforeNavigate={closeSidebar}
+            showSchedules={showSchedules}
           />
 
           {!overlay && divisionLayout === null ? (

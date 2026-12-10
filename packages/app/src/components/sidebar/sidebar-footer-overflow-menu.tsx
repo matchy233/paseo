@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
+import CalendarClock from "lucide-react-native/icons/calendar-clock";
 import ChevronUp from "lucide-react-native/icons/chevron-up";
 import CircleArrowUp from "lucide-react-native/icons/circle-arrow-up";
 import CircleGauge from "lucide-react-native/icons/circle-gauge";
@@ -34,6 +35,7 @@ const mutedIconMapping = (theme: Theme) => ({ color: theme.colors.foregroundMute
 const ThemedFolderPlus = withUnistyles(FolderPlus);
 const ThemedCircleGauge = withUnistyles(CircleGauge);
 const ThemedServer = withUnistyles(Server);
+const ThemedCalendarClock = withUnistyles(CalendarClock);
 // FORK(host-update-indicator): same glyph as the footer button
 const ThemedUpdate = withUnistyles(CircleArrowUp);
 const ThemedCircleHelp = withUnistyles(CircleHelp);
@@ -42,6 +44,7 @@ const ThemedPlus = withUnistyles(Plus);
 const addProjectLeading = <ThemedFolderPlus size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
 const usageLeading = <ThemedCircleGauge size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
 const hostsLeading = <ThemedServer size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
+const schedulesLeading = <ThemedCalendarClock size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
 const hostUpdateLeading = <ThemedUpdate size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
 const helpLeading = <ThemedCircleHelp size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
 const settingsLeading = <ThemedSettings size={ICON_SIZE.sm} uniProps={mutedIconMapping} />;
@@ -54,10 +57,12 @@ export interface SidebarFooterOverflowMenuProps {
   /** The footer actions that did not fit in the row, in row order. */
   actions: readonly SidebarFooterAction[];
   labels: { addProject: string; hosts: string; settings: string; usage: string };
+  schedulesLabel: string;
   onAddProject: () => void;
   onSettings: () => void;
   onAddHost: () => void;
   onManageHosts: () => void;
+  onSchedules: () => void;
   onOpenHostSettings: (serverId: string) => void;
   hostUpdate: ReturnType<typeof useBatchHostUpdate>;
 }
@@ -70,10 +75,12 @@ export interface SidebarFooterOverflowMenuProps {
 export function SidebarFooterOverflowMenu({
   actions,
   labels,
+  schedulesLabel,
   onAddProject,
   onSettings,
   onAddHost,
   onManageHosts,
+  onSchedules,
   onOpenHostSettings,
   hostUpdate,
 }: SidebarFooterOverflowMenuProps): ReactElement {
@@ -148,6 +155,17 @@ export function SidebarFooterOverflowMenu({
           >
             {labels.hosts}
           </DropdownMenuSubTrigger>
+        );
+      case "schedules":
+        return (
+          <DropdownMenuItem
+            key={action}
+            testID="sidebar-schedules"
+            leading={schedulesLeading}
+            onSelect={onSchedules}
+          >
+            {schedulesLabel}
+          </DropdownMenuItem>
         );
       case "update-hosts":
         return (

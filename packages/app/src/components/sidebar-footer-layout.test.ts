@@ -8,6 +8,15 @@ import { DEFAULT_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH } from "@/stores/panel-store";
 const TOUCH = 44;
 const POINTER = 28;
 const ROW_PADDING = 8;
+const ALL_ACTIONS = [
+  "add-project",
+  "usage",
+  "hosts",
+  "schedules",
+  "update-hosts",
+  "help",
+  "settings",
+];
 
 function layout(rowWidth: number, controlSize: number) {
   return resolveSidebarFooterLayout({
@@ -19,23 +28,29 @@ function layout(rowWidth: number, controlSize: number) {
 }
 
 describe("sidebar footer layout", () => {
-  it("keeps every action inline at the default width with either sizing", () => {
-    for (const controlSize of [TOUCH, POINTER]) {
-      expect(layout(DEFAULT_SIDEBAR_WIDTH, controlSize)).toEqual({
-        inline: ["add-project", "usage", "hosts", "update-hosts", "help", "settings"],
-        overflow: [],
+  it("keeps every action inline at the default pointer width", () => {
+    expect(layout(DEFAULT_SIDEBAR_WIDTH, POINTER)).toEqual({
+      inline: ALL_ACTIONS,
+      overflow: [],
+    });
+  });
+
+  it("keeps Schedules beside Hosts at the default touch and minimum pointer widths", () => {
+    for (const result of [
+      layout(DEFAULT_SIDEBAR_WIDTH, TOUCH),
+      layout(MIN_SIDEBAR_WIDTH, POINTER),
+    ]) {
+      expect(result).toEqual({
+        inline: ["add-project", "usage", "hosts", "schedules", "settings"],
+        overflow: ["update-hosts", "help"],
       });
     }
   });
 
-  it("keeps every action inline at the minimum width with pointer sizing", () => {
-    expect(layout(MIN_SIDEBAR_WIDTH, POINTER).overflow).toEqual([]);
-  });
-
-  it("moves Help, host updates, and Usage behind the caret at the minimum touch width", () => {
+  it("moves Usage, Schedules, host updates and Help behind the caret at minimum touch width", () => {
     expect(layout(MIN_SIDEBAR_WIDTH, TOUCH)).toEqual({
       inline: ["add-project", "hosts", "settings"],
-      overflow: ["usage", "update-hosts", "help"],
+      overflow: ["usage", "schedules", "update-hosts", "help"],
     });
   });
 
@@ -43,25 +58,25 @@ describe("sidebar footer layout", () => {
     // Three slots: two actions and the caret.
     expect(layout(3 * TOUCH + 2 * ROW_PADDING, TOUCH)).toEqual({
       inline: ["add-project", "settings"],
-      overflow: ["usage", "hosts", "update-hosts", "help"],
+      overflow: ["usage", "hosts", "schedules", "update-hosts", "help"],
     });
     // Two slots: Settings and the caret.
     expect(layout(2 * TOUCH + 2 * ROW_PADDING, TOUCH)).toEqual({
       inline: ["settings"],
-      overflow: ["add-project", "usage", "hosts", "update-hosts", "help"],
+      overflow: ["add-project", "usage", "hosts", "schedules", "update-hosts", "help"],
     });
   });
 
   it("puts everything behind the caret when only the caret fits", () => {
     expect(layout(TOUCH + 2 * ROW_PADDING - 10, TOUCH)).toEqual({
       inline: [],
-      overflow: ["add-project", "usage", "hosts", "update-hosts", "help", "settings"],
+      overflow: ALL_ACTIONS,
     });
   });
 
-  it("fits all six actions exactly at their combined width", () => {
-    const exact = 6 * TOUCH + 2 * ROW_PADDING;
-    expect(layout(exact, TOUCH).overflow).toEqual([]);
+  it("fits all seven actions exactly at their combined width", () => {
+    const exact = 7 * TOUCH + 2 * ROW_PADDING;
+    expect(layout(exact, TOUCH)).toEqual({ inline: ALL_ACTIONS, overflow: [] });
     // Browser layout rounds a little below the exact width.
     expect(layout(exact - 0.4, TOUCH).overflow).toEqual([]);
     expect(layout(exact - 1, TOUCH).overflow).toEqual(["update-hosts", "help"]);

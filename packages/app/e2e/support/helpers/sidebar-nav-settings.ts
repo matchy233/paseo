@@ -244,27 +244,34 @@ const FOOTER_GEOMETRY_TOLERANCE = 0.01;
  * One line of same-size icons: Add project, Usage and Hosts together on the left, Help and
  * Settings together at the end.
  */
-export async function expectFooterIconRow(page: Page): Promise<void> {
+export async function expectFooterIconRow(page: Page, { compact = false } = {}): Promise<void> {
+  const testIDs = [...FOOTER_ICON_TEST_IDS];
+  if (!compact) testIDs.splice(3, 0, "sidebar-schedules");
   // Read one browser-frame snapshot: the compact drawer can translate between separate RPCs.
   const boxes = await page
-    .locator(FOOTER_ICON_TEST_IDS.map((testID) => `[data-testid="${testID}"]:visible`).join(","))
+    .locator('[data-testid="sidebar-footer-bottom-line"]:visible')
+    .locator(testIDs.map((testID) => `[data-testid="${testID}"]:visible`).join(","))
     .evaluateAll((elements) =>
       elements.map((element) => {
         const { x, y, width, height } = element.getBoundingClientRect();
         return { testID: element.getAttribute("data-testid"), x, y, width, height };
       }),
     );
-  expect(boxes.map((box) => box.testID)).toEqual(FOOTER_ICON_TEST_IDS);
+  expect(boxes.map((box) => box.testID)).toEqual(testIDs);
   const [first] = boxes;
   for (const box of boxes) {
     expect(Math.abs(box.y + box.height / 2 - first!.y - first!.height / 2)).toBeLessThan(2);
     expect(Math.abs(box.width - first!.width)).toBeLessThan(FOOTER_GEOMETRY_TOLERANCE);
   }
   const gaps = boxes.slice(1).map((box, index) => box.x - (boxes[index]!.x + boxes[index]!.width));
-  for (const index of [0, 1, 3]) {
-    expect(Math.abs(gaps[index]!)).toBeLessThan(FOOTER_GEOMETRY_TOLERANCE);
+  const spacerIndex = testIDs.indexOf("sidebar-help") - 1;
+  for (const [index, gap] of gaps.entries()) {
+    if (index === spacerIndex) {
+      expect(gap).toBeGreaterThan(first!.width);
+    } else {
+      expect(Math.abs(gap)).toBeLessThan(FOOTER_GEOMETRY_TOLERANCE);
+    }
   }
-  expect(gaps[2]).toBeGreaterThan(first!.width);
 }
 
 export async function expectFooterSeparator(page: Page, shown: boolean): Promise<void> {

@@ -59,7 +59,9 @@ test("developer toasts leave concurrent sidebar layout checks uninterrupted", as
   await expect(page.locator("#error-toast")).toBeHidden();
 });
 
-test("fixed footer line keeps its five icons, Help and Settings at the end", async ({ page }) => {
+test("fixed footer line ends with Help and Settings on desktop and compact layouts", async ({
+  page,
+}) => {
   test.setTimeout(120_000);
   await installUsageReportsFixture(page, { lists: [() => claudeAndCodexReports()] });
   await seedSidebarFooterPreferences(page, [
@@ -87,7 +89,7 @@ test("fixed footer line keeps its five icons, Help and Settings at the end", asy
   await page.setViewportSize({ width: 390, height: 844 });
   await openCompactSidebar(page);
   await expectFooterSeparator(page, false);
-  await expectFooterIconRow(page);
+  await expectFooterIconRow(page, { compact: true });
   await footerScreenshot(page, "footer-compact-without-rows");
   await page.locator('[data-testid="sidebar-add-project"]:visible').hover();
   await expect(page.getByTestId("sidebar-add-project-tooltip")).toHaveCount(0);
@@ -104,7 +106,7 @@ test("fixed footer line keeps its five icons, Help and Settings at the end", asy
   await openCompactSidebar(page);
   await expectCompactSidebarOpen(page);
   await expectFooterSeparator(page, true);
-  await expectFooterIconRow(page);
+  await expectFooterIconRow(page, { compact: true });
   await footerScreenshot(page, "footer-compact-with-rows");
 });
 
@@ -141,7 +143,7 @@ test.describe("Sidebar items in Appearance settings", () => {
       ).toBeVisible();
     });
 
-    await test.step("moving Schedules up twice lifts it above History", async () => {
+    await test.step("reordering Schedules in settings keeps it in the desktop footer", async () => {
       await moveSidebarNavItemUp(page, "schedules");
       await expectSidebarNavSettingsOrder(page, [
         "new-workspace",
@@ -158,7 +160,12 @@ test.describe("Sidebar items in Appearance settings", () => {
       ]);
 
       await leaveSettings(page);
-      await expectSidebarOrder(page, ["new-workspace", "schedules", "history", "search"]);
+      await expectSidebarOrder(page, ["new-workspace", "history", "search", "schedules"]);
+      await expect(
+        page
+          .locator('[data-testid="sidebar-footer-bottom-line"]:visible')
+          .getByTestId("sidebar-schedules"),
+      ).toBeVisible();
     });
 
     await test.step("turning History off removes it from the sidebar", async () => {
@@ -173,13 +180,13 @@ test.describe("Sidebar items in Appearance settings", () => {
 
       await leaveSettings(page);
       await expectSidebarItemHidden(page, "history");
-      await expectSidebarOrder(page, ["new-workspace", "schedules", "search"]);
+      await expectSidebarOrder(page, ["new-workspace", "search", "schedules"]);
     });
 
     await test.step("the sidebar keeps that shape across a reload", async () => {
       await page.reload();
       await expectSidebarItemHidden(page, "history");
-      await expectSidebarOrder(page, ["new-workspace", "schedules", "search"]);
+      await expectSidebarOrder(page, ["new-workspace", "search", "schedules"]);
     });
   });
 

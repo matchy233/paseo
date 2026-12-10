@@ -32,6 +32,7 @@ interface SidebarNavRowProps {
 }
 
 interface SidebarNavRowsProps extends SidebarNavRowProps {
+  includeSchedules?: boolean;
   /** Style for the group wrapper, which the sidebar owns. */
   style?: StyleProp<ViewStyle>;
   /** Sits to the right of the first row, which shrinks to make room. */
@@ -39,9 +40,16 @@ interface SidebarNavRowsProps extends SidebarNavRowProps {
 }
 
 /** The top-level items the user keeps visible, in display order. */
-export function useVisibleSidebarNavItems() {
+export function useVisibleSidebarNavItems(includeSchedules = true) {
   const { items } = useSidebarNavItems("header");
-  return useMemo(() => items.filter((item) => item.visible), [items]);
+  return useMemo(
+    () =>
+      items.filter(
+        (item) =>
+          item.visible && (item.kind === "plugin" || item.id !== "schedules" || includeSchedules),
+      ),
+    [includeSchedules, items],
+  );
 }
 
 /**
@@ -49,8 +57,13 @@ export function useVisibleSidebarNavItems() {
  * `sidebarNavItems` preference. Renders nothing — not even the bordered group
  * wrapper — when every item is hidden and there is no `firstRowTrailing`.
  */
-export function SidebarNavRows({ style, onBeforeNavigate, firstRowTrailing }: SidebarNavRowsProps) {
-  const visibleItems = useVisibleSidebarNavItems();
+export function SidebarNavRows({
+  style,
+  onBeforeNavigate,
+  firstRowTrailing,
+  includeSchedules,
+}: SidebarNavRowsProps) {
+  const visibleItems = useVisibleSidebarNavItems(includeSchedules);
   const groupRef = useRef<View | null>(null);
 
   if (visibleItems.length === 0 && !firstRowTrailing) return null;

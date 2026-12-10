@@ -20,7 +20,7 @@ test("a touchscreen laptop keeps sidebar actions visible with a fine primary poi
   page,
 }) => {
   await routeNewerDaemonRelease(page);
-  await seedDockedSidebarWidth(page, 200);
+  await seedDockedSidebarWidth(page, 220);
   await gotoAppShell(page);
   expect(
     await page.evaluate(() => ({
@@ -32,6 +32,7 @@ test("a touchscreen laptop keeps sidebar actions visible with a fine primary poi
     "sidebar-add-project",
     "sidebar-usage-icon",
     "sidebar-hosts-trigger",
+    "sidebar-schedules",
     "sidebar-update-hosts",
     "sidebar-help",
     "sidebar-settings",

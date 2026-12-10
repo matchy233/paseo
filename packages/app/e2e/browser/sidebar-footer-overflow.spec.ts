@@ -24,6 +24,7 @@ const ALL_INLINE = [
   "sidebar-add-project",
   "sidebar-usage-icon",
   "sidebar-hosts-trigger",
+  "sidebar-schedules",
   "sidebar-update-hosts",
   "sidebar-help",
   "sidebar-settings",
@@ -51,7 +52,12 @@ test.describe("Sidebar footer on a touch screen", () => {
 
     await test.step("Help opens as a page of the overflow menu", async () => {
       await openFooterOverflow(page);
-      await expectFooterOverflowActions(page, ["Usage", "Update 1 host", "Help and support"]);
+      await expectFooterOverflowActions(page, [
+        "Usage",
+        "Schedules",
+        "Update 1 host",
+        "Help and support",
+      ]);
       await chooseFooterOverflowAction(page, "Help and support");
       await expect(page.getByRole("menuitem", { name: "What's new" })).toBeVisible();
       await expect(page.getByTestId("sidebar-help-menu")).toHaveCount(0);
@@ -79,8 +85,9 @@ test.describe("Sidebar footer on a touch screen", () => {
     });
   });
 
-  test("the default sidebar width keeps all six actions inline", async ({ page }) => {
+  test("a wide sidebar keeps all seven actions inline", async ({ page }) => {
     await routeNewerDaemonRelease(page);
+    await seedDockedSidebarWidth(page, 340);
     await gotoAppShell(page);
     await expectFooterLine(page, { testIDs: ALL_INLINE, controlSize: TOUCH_CONTROL });
   });
