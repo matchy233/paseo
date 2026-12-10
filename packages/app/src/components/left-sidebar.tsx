@@ -881,6 +881,7 @@ export function SidebarFooter({
   handleOpenHostSettings: (serverId: string) => void;
   onBeforeNavigate?: () => void;
 }) {
+  const pathname = usePathname();
   const newAgentKeys = useShortcutKeys("paseo/project.open");
   const settingsKeys = useShortcutKeys("paseo/settings.toggle");
   const leading = useLeadingRegionLayout();
@@ -928,6 +929,7 @@ export function SidebarFooter({
               testID="sidebar-schedules"
               label={labels.schedules}
               icon={builtinSidebarNavIcon("schedules")}
+              active={pathname.includes("/schedules")}
             />
           ) : null}
           {isInline("update-hosts") ? (
