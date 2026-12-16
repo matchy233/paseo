@@ -190,9 +190,14 @@ const patchedPackages = [
   },
 ];
 
-const installedPackages = patchedPackages.filter(({ nodeModulesPath }) =>
-  existsSync(nodeModulesPath),
-);
+// pnpm's hoisted linker (develop branch) can hoist a package that npm nests under a workspace.
+const installedPackages = patchedPackages
+  .map((entry) => {
+    if (existsSync(entry.nodeModulesPath)) return entry;
+    const hoistedPath = `node_modules/${entry.nodeModulesPath.split("node_modules/").pop()}`;
+    return existsSync(hoistedPath) ? { ...entry, nodeModulesPath: hoistedPath, cwd: "." } : entry;
+  })
+  .filter(({ nodeModulesPath }) => existsSync(nodeModulesPath));
 
 if (!existsSync("patches") || installedPackages.length === 0) {
   process.exit(0);

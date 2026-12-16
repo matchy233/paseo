@@ -1,0 +1,31 @@
+packages:
+  - plugins
+  - packages/expo-two-way-audio
+  - packages/react-native-enriched-markdown
+  - packages/highlight
+  - packages/plugin
+  - packages/protocol
+  - packages/workflows
+  - packages/client
+  - packages/server
+  - packages/app
+  - packages/relay
+  - packages/website
+  - packages/desktop
+  - packages/cli
+allowBuilds:
+  "@shopify/react-native-skia": true
+  dtrace-provider: true
+  electron-winstaller: true
+  esbuild: true
+  lefthook: true
+  msgpackr-extract: true
+  node-pty: true
+  react-native-enriched-markdown: true
+  sharp: true
+  unrs-resolver: true
+  workerd: true
+linkWorkspacePackages: true
+nodeLinker: hoisted
+overrides:
+  react-native-enriched-markdown: workspace:*
