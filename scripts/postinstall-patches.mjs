@@ -1,4 +1,13 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, relative } from "node:path";
 
@@ -240,6 +249,7 @@ function applyPatches(cwd, files, index) {
   mkdirSync(tempPatchDir, { recursive: true });
   for (const patchFile of files) {
     copyFileSync(join("patches", patchFile), join(tempPatchDir, patchFile));
+    detachHardlinkedTargets(cwd, join("patches", patchFile));
   }
 
   let result;
@@ -259,4 +269,23 @@ function applyPatches(cwd, files, index) {
     return "unavailable";
   }
   return result.status === 0 ? "applied" : "rejected";
+}
+
+// On Windows pnpm hardlinks package files from its shared store (Node cannot clone there).
+// patch-package rewrites files in place, which would patch the store and every other worktree,
+// and files with identical content inside one package share a link, so patching one patches both.
+function detachHardlinkedTargets(cwd, patchPath) {
+  const targets = new Set(
+    readFileSync(patchPath, "utf8")
+      .split("\n")
+      .map((line) => /^(?:---|\+\+\+) [ab]\/(.+?)\s*$/.exec(line)?.[1])
+      .filter((target) => target !== undefined),
+  );
+  for (const target of targets) {
+    const path = join(cwd, target);
+    if (!existsSync(path) || statSync(path).nlink < 2) continue;
+    const detached = `${path}.detached-${process.pid}`;
+    copyFileSync(path, detached);
+    renameSync(detached, path);
+  }
 }
