@@ -195,7 +195,8 @@ const installedPackages = patchedPackages
   .map((entry) => {
     if (existsSync(entry.nodeModulesPath)) return entry;
     const hoistedPath = `node_modules/${entry.nodeModulesPath.split("node_modules/").pop()}`;
-    return existsSync(hoistedPath) ? { ...entry, nodeModulesPath: hoistedPath, cwd: "." } : entry;
+    if (!existsSync(hoistedPath)) return entry;
+    return { nodeModulesPath: hoistedPath, patchPrefix: entry.patchPrefix, cwd: "." };
   })
   .filter(({ nodeModulesPath }) => existsSync(nodeModulesPath));
 
