@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { renameWithWindowsRetry, writeFileAtomic, writeJsonFileAtomic } from "./atomic-file.js";
+import { writePrivateFileAtomic } from "./private-files.js";
 
 let directory: string;
 beforeEach(async () => {
@@ -372,4 +373,46 @@ it("retries transient Windows lock errors when renaming a directory and fails im
     }),
   ).rejects.toBe(posixError);
   expect(posixAttempts).toBe(1);
+});
+
+it("retries transient Windows EPERM in writePrivateFileAtomic and cleans up temp files on persistent failure", async () => {
+  const file = path.join(directory, "config.json");
+  await writePrivateFileAtomic(file, '{"version":1}');
+
+  let transient = 2;
+  let elapsed = 0;
+  await writePrivateFileAtomic(file, '{"version":2}', {
+    platform: "win32",
+    now: () => elapsed,
+    sleep: async (milliseconds) => {
+      elapsed += milliseconds;
+    },
+    rename: async (source, destination) => {
+      if (transient-- > 0) {
+        throw Object.assign(new Error("file held open"), { code: "EPERM" });
+      }
+      await fs.rename(source, destination);
+    },
+  });
+  expect(await fs.readFile(file, "utf8")).toBe('{"version":2}');
+  expect(await fs.readdir(directory)).toEqual(["config.json"]);
+  expect(elapsed).toBeGreaterThan(0);
+
+  const persistentError = Object.assign(new Error("file still held open"), { code: "EPERM" });
+  elapsed = 0;
+  await expect(
+    writePrivateFileAtomic(file, '{"version":3}', {
+      platform: "win32",
+      now: () => elapsed,
+      sleep: async (milliseconds) => {
+        elapsed += milliseconds;
+      },
+      rename: async () => {
+        throw persistentError;
+      },
+    }),
+  ).rejects.toBe(persistentError);
+  expect(await fs.readFile(file, "utf8")).toBe('{"version":2}');
+  expect(await fs.readdir(directory)).toEqual(["config.json"]);
+  expect(elapsed).toBe(1000);
 });
