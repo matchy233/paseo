@@ -1,10 +1,29 @@
+import React, { use } from "react";
 import * as RN from "react-native";
 import TextInputState from "react-native/Libraries/Components/TextInput/TextInputState";
-import { createUnistylesElement } from "./unistyles";
+import TextAncestorContext from "react-native/Libraries/Text/TextAncestorContext";
+import { DEFAULT_UI_FONT_STACK } from "../../src/styles/theme";
+import { createUnistylesElement, StyleSheet } from "./unistyles";
+
+const styles = StyleSheet.create((theme) => {
+  const family = theme?.fontFamily?.ui;
+  return {
+    interfaceFont: family && family !== DEFAULT_UI_FONT_STACK ? { fontFamily: family } : {},
+  };
+});
+
+function createTextElement(Component) {
+  const Themed = createUnistylesElement(Component);
+  return function GpuiText(props) {
+    if (use(TextAncestorContext)) return React.createElement(Themed, props);
+    return React.createElement(Themed, { ...props, style: [styles.interfaceFont, props.style] });
+  };
+}
+
 export const View = createUnistylesElement(RN.View);
-export const Text = createUnistylesElement(RN.Text);
+export const Text = createTextElement(RN.Text);
 export const ScrollView = createUnistylesElement(RN.ScrollView);
-export const TextInput = createUnistylesElement(RN.TextInput);
+export const TextInput = createTextElement(RN.TextInput);
 // Shared code asks `TextInput.State` which input has focus. The GPUI renderer tracks that
 // but does not set the static, and the wrapper above would not carry it.
 TextInput.State = TextInputState;
@@ -26,7 +45,7 @@ export const StatusBar = RN.StatusBar;
 export const Animated = {
   ...RN.Animated,
   View: createUnistylesElement(RN.Animated.View),
-  Text: createUnistylesElement(RN.Animated.Text),
+  Text: createTextElement(RN.Animated.Text),
   ScrollView: createUnistylesElement(RN.Animated.ScrollView),
   Image: createUnistylesElement(RN.Animated.Image),
 };

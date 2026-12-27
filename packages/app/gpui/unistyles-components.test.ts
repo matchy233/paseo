@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { parse } from "@babel/parser";
-import { build } from "esbuild";
+import { build, type PluginBuild } from "esbuild";
 import { describe, expect, test } from "vitest";
 
 const require = createRequire(import.meta.url);
@@ -38,22 +38,43 @@ function adapterExports(): Set<string> {
 }
 
 async function runAdapterModuleProbe(scriptBody: string) {
+  const stubs = new Map([
+    [
+      "react-native/Libraries/Text/TextAncestorContext",
+      'import { createContext } from "react"; export default createContext(false);',
+    ],
+    ["react-native/Libraries/Components/TextInput/TextInputState", "export default {};"],
+    ["../../src/styles/theme", 'export const DEFAULT_UI_FONT_STACK = "normal";'],
+  ]);
+  const otherComponents = [...adapterExports()]
+    .filter((name) => !["Text", "TextInput", "Animated"].includes(name))
+    .map((name) => `export const ${name} = () => null;`);
   const fakeRnPlugin = {
     name: "fake-react-native",
-    setup(pluginBuild: {
-      onResolve: (opts: { filter: RegExp }, cb: () => { path: string; namespace: string }) => void;
-      onLoad: (
-        opts: { filter: RegExp; namespace: string },
-        cb: () => { contents: string; loader: "js" },
-      ) => void;
-    }) {
+    setup(pluginBuild: PluginBuild) {
       pluginBuild.onResolve({ filter: /^react-native$/ }, () => ({
         path: "fake-react-native",
         namespace: "fake-rn",
       }));
+      pluginBuild.onResolve({ filter: /.*/ }, (args) => {
+        if (stubs.has(args.path)) return { path: args.path, namespace: "fake-text" };
+      });
+      pluginBuild.onLoad({ filter: /.*/, namespace: "fake-text" }, (args) => ({
+        contents: stubs.get(args.path),
+      }));
       pluginBuild.onLoad({ filter: /.*/, namespace: "fake-rn" }, () => ({
         loader: "js",
         contents: `
+          import { createElement } from "react";
+          import Ancestor from "react-native/Libraries/Text/TextAncestorContext";
+          export const fonts = [];
+          export function Text({ style, children }) {
+            fonts.push(Object.assign({}, ...[style].flat(Infinity)).fontFamily ?? null);
+            return createElement(Ancestor, { value: true }, children);
+          }
+          export const TextInput = Text;
+          export const Animated = { Text };
+          ${otherComponents.join("\n")}
           let windowSize = { width: 1280, height: 800 };
           let colorScheme = "dark";
           const dimListeners = new Set();
@@ -133,6 +154,34 @@ test("the GPUI Unistyles adapter exports every component the Unistyles plugin re
 });
 
 describe("GPUI Unistyles adapter", () => {
+  test("applies the interface font to root text and inputs, preserving explicit and inherited fonts", async () => {
+    const out = await runAdapterModuleProbe(`
+      import { createElement as h } from "react";
+      import { renderToStaticMarkup } from "react-dom/server";
+      import { UnistylesProvider } from "./adapters/unistyles.js";
+      import { Text, TextInput, Animated } from "./adapters/unistyles-components.js";
+      StyleSheet.configure({
+        themes: { dark: { fontFamily: { ui: "normal" } } },
+        settings: { initialTheme: "dark", adaptiveThemes: false },
+      });
+      const render = () => {
+        renderToStaticMarkup(h(UnistylesProvider, null,
+          h(Text), h(TextInput), h(Animated.Text),
+          h(Text, { style: [{ fontFamily: "Mono" }] }, h(Text)),
+        ));
+        return Native.fonts.splice(0);
+      };
+      const before = render();
+      UnistylesRuntime.updateTheme("dark", () => ({ fontFamily: { ui: "Custom" } }));
+      const after = render();
+      UnistylesRuntime.updateTheme("dark", () => ({ fontFamily: { ui: "normal" } }));
+      console.log(JSON.stringify({ before, after, cleared: render() }));
+    `);
+    expect(out.before).toEqual([null, null, null, "Mono", null]);
+    expect(out.after).toEqual(["Custom", "Custom", "Custom", "Mono", null]);
+    expect(out.cleared).toEqual(out.before);
+  });
+
   test("caches StyleSheet.create evaluations per (themeName, themeVersion, breakpoint) and invalidates on updateTheme/setTheme", async () => {
     const out = await runAdapterModuleProbe(`
       StyleSheet.configure({
