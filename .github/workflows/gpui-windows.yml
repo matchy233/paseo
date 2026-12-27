@@ -1,0 +1,85 @@
+name: GPUI Windows x64
+
+on:
+  push:
+    branches: [gpui-windows]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      commit:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'matchy233/paseo' && github.ref == 'refs/heads/gpui-windows'
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env:
+      GIT_CONFIG_COUNT: "2"
+      GIT_CONFIG_KEY_0: core.longpaths
+      GIT_CONFIG_VALUE_0: "true"
+      GIT_CONFIG_KEY_1: core.symlinks
+      GIT_CONFIG_VALUE_1: "true"
+      CARGO_PROFILE_RELEASE_DEBUG: "0"
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      RN_GPUI_PACKAGING: "1"
+      RN_GPUI_JS_ENGINE: hermes
+      NODE_OPTIONS: --max-old-space-size=6144
+      ONNXRUNTIME_NODE_INSTALL: skip
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      NPM_CONFIG_AUDIT: "false"
+      NPM_CONFIG_FUND: "false"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            packages/app/gpui/package-lock.json
+      - name: Prepare native build paths
+        run: |
+          $llvm = Join-Path $env:ProgramFiles 'LLVM\bin'
+          if (!(Test-Path "$llvm\libclang.dll")) { throw 'Missing libclang.dll' }
+          "LIBCLANG_PATH=$llvm" >> $env:GITHUB_ENV
+          "CARGO_HOME=$env:RUNNER_TEMP\cargo" >> $env:GITHUB_ENV
+          "CARGO_TARGET_DIR=$env:RUNNER_TEMP\t" >> $env:GITHUB_ENV
+          "RN_GPUI_NATIVE_DEPS_CACHE=$env:RUNNER_TEMP\n" >> $env:GITHUB_ENV
+          "PASEO_GHOSTTY_CACHE_DIR=$env:RUNNER_TEMP\g" >> $env:GITHUB_ENV
+          "RUSTFLAGS=--remap-path-prefix=$env:GITHUB_WORKSPACE=/src --remap-path-prefix=$env:RUNNER_TEMP=/build" >> $env:GITHUB_ENV
+          rustup show active-toolchain
+      - name: Install app dependencies
+        run: node scripts/npm-retry.mjs ci
+      - run: npm run build:app-deps
+      - name: Install GPUI and Hermes
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm run gpui:install
+          node packages/app/gpui/node_modules/@react-native-gpui/hermes/scripts/fetch-binaries.mjs
+      - name: Test Windows packaging and interface fonts
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          node --test --test-name-pattern=Windows packages/app/gpui/verify-macos-package.test.mjs
+          npx --no-install vitest run packages/app/gpui/unistyles-components.test.ts --bail=1
+          Set-Location packages/app
+          npx --no-install vitest run src/constants/presentation.test.ts --bail=1
+      - name: Build Windows x64
+        run: npm run build:gpui -- --release --locked
+      - name: Pack and verify Windows ZIP
+        run: node packages/app/gpui/package-windows.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: gpui-windows-x64
+          path: |
+            .artifacts/gpui/windows/Paseo-GPUI-Windows-x64.zip
+            .artifacts/gpui/windows/SHA256SUMS-Windows-x64.txt
+          if-no-files-found: error
