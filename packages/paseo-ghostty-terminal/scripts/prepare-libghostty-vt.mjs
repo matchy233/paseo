@@ -1,5 +1,5 @@
 // Prepares the official libghostty-vt for one Rust target and prints the
-// directory that holds its `include/` and `lib/libghostty-vt.a`.
+// directory that holds its headers and libraries.
 //
 //   node prepare-libghostty-vt.mjs <rust target triple>
 //
@@ -41,7 +41,7 @@ const cacheRoot =
 
 function run(command, args, options = {}) {
   // Build output goes to stderr: stdout carries only the result.
-  return execFileSync(command, args, { stdio: ["ignore", 2, 2], ...options });
+  return execFileSync(command, args, { stdio: ["ignore", 2, 2], windowsHide: true, ...options });
 }
 
 function capture(command, args) {
@@ -87,7 +87,9 @@ async function unpackArtifact(name, scratch) {
   writeFileSync(archive, bytes);
   const directory = join(scratch, name);
   mkdirSync(directory);
-  run("tar", ["-xf", archive, "-C", directory]);
+  const tar =
+    process.platform === "win32" ? join(process.env.SystemRoot, "System32", "tar.exe") : "tar";
+  run(tar, ["-xf", archive, "-C", directory]);
   return directory;
 }
 
@@ -191,6 +193,16 @@ async function extractFromXcframework(arch, output, scratch) {
 }
 
 function recipe() {
+  if (target === "x86_64-pc-windows-msvc") {
+    return {
+      inputs: [],
+      async build(output, scratch) {
+        const directory = await unpackArtifact("windows", scratch);
+        const folder = pin.artifacts.windows.file.replace(/\.zip$/, "");
+        cpSync(join(directory, folder), output, { recursive: true });
+      },
+    };
+  }
   const arch = MACOS_ARCHS[target];
   if (arch) {
     return {

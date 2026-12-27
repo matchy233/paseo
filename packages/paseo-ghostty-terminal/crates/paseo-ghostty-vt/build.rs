@@ -24,18 +24,35 @@ fn main() {
     let prefix = prepare(&script);
     let library = prefix.join("lib");
     let include = prefix.join("include");
-    // Reruns this script if the cache is deleted from under an old build.
-    println!(
-        "cargo:rerun-if-changed={}",
-        library.join("libghostty-vt.a").display()
-    );
     println!("cargo:rustc-link-search=native={}", library.display());
-    println!("cargo:rustc-link-lib=static=ghostty-vt");
-
-    let bindings = bindgen::Builder::default()
+    let mut builder = bindgen::Builder::default()
         .header(include.join("ghostty/vt.h").to_str().unwrap())
-        .clang_arg(format!("-I{}", include.display()))
-        .clang_arg("-DGHOSTTY_STATIC")
+        .clang_arg(format!("-I{}", include.display()));
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        // MSVC link.exe rejects the upstream Zig static archive. Use its import library.
+        let dll = prefix.join("bin/ghostty-vt.dll");
+        println!("cargo:rerun-if-changed={}", dll.display());
+        println!(
+            "cargo:rerun-if-changed={}",
+            library.join("ghostty-vt.lib").display()
+        );
+        println!("cargo:rustc-link-lib=dylib=ghostty-vt");
+        let profile = out
+            .ancestors()
+            .find(|dir| dir.ends_with("build"))
+            .and_then(Path::parent)
+            .expect("Cargo profile directory");
+        fs::copy(dll, profile.join("ghostty-vt.dll")).expect("staging ghostty-vt.dll");
+    } else {
+        println!(
+            "cargo:rerun-if-changed={}",
+            library.join("libghostty-vt.a").display()
+        );
+        println!("cargo:rustc-link-lib=static=ghostty-vt");
+        builder = builder.clang_arg("-DGHOSTTY_STATIC");
+    }
+
+    let bindings = builder
         .allowlist_item("(ghostty|Ghostty|GHOSTTY).*")
         .default_enum_style(bindgen::EnumVariation::Consts)
         .prepend_enum_name(false)

@@ -453,7 +453,7 @@ impl Cell<'_> {
             invisible: has(ffi::GHOSTTY_STYLE_FLAG_INVISIBLE),
             strikethrough: has(ffi::GHOSTTY_STYLE_FLAG_STRIKETHROUGH),
             overline: has(ffi::GHOSTTY_STYLE_FLAG_OVERLINE),
-            underline: match u32::from(underline) {
+            underline: match ffi::GhosttySgrUnderline::from(underline) {
                 ffi::GHOSTTY_SGR_UNDERLINE_SINGLE => Underline::Single,
                 ffi::GHOSTTY_SGR_UNDERLINE_DOUBLE => Underline::Double,
                 ffi::GHOSTTY_SGR_UNDERLINE_CURLY => Underline::Curly,

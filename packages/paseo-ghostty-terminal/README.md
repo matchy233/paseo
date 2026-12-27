@@ -174,7 +174,10 @@ release, and the hash of Zig.
 | --------------------------- | --------------------------------------------- |
 | macOS `aarch64` or `x86_64` | A slice of the official static XCFramework    |
 | Linux `x86_64`              | Built offline with Zig from the source bundle |
+| Windows `x86_64` (MSVC)     | Official DLL and import library               |
 
+On Windows, keep `ghostty-vt.dll` next to the executable. MSVC cannot link the
+[upstream static archive](https://lib.ghostty.org/vt/installing.html#windows).
 Windows and Linux `arm64` are not supported.
 
 Downloads and builds are cached in `~/.cache/paseo-ghostty-vt`, or `$XDG_CACHE_HOME`. Set

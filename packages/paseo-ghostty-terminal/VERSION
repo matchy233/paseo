@@ -4,6 +4,10 @@
   "releaseUrl": "https://release.files.ghostty.org/libghostty-vt/1.1.0",
   "minisignPublicKey": "RWQlAjJC23149WL2sEpT/l0QKy7hMIFhYdQOFy0Z7z7PbneUgvlsnYcV",
   "artifacts": {
+    "windows": {
+      "file": "ghostty-vt-1.1.0-x86_64-windows-gnu.zip",
+      "sha256": "60682358c929102311e06f73581359bbf2f14deeb6aa146ceb56d013755a2d7c"
+    },
     "xcframework": {
       "file": "ghostty-vt-1.1.0.xcframework.zip",
       "sha256": "b5f38b438b152a9814ecb17b97b8303e61a56533613034f4486af4395def236a"
