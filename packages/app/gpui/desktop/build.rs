@@ -143,10 +143,11 @@ fn emit_relocatable_rpaths(app_name: &str) {
 /// and then fails to start with "hermesvm.dll was not found".
 fn stage_shared_libraries<'a>(dirs: impl Iterator<Item = &'a str>) {
     let out_dir = std::path::PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR is set"));
-    // <profile>/build/<package>-<hash>/out -> <profile>
-    let Some(profile_dir) = out_dir.ancestors().nth(3) else {
-        return;
-    };
+    let profile_dir = out_dir
+        .ancestors()
+        .find(|dir| dir.ends_with("build"))
+        .and_then(std::path::Path::parent)
+        .expect("Cargo profile directory");
     for dir in dirs {
         let Ok(entries) = std::fs::read_dir(dir) else {
             continue;

@@ -14,6 +14,9 @@ module.exports = {
   ),
   project: { desktop: {} },
   dependencies: {
+    ...(process.platform === "win32"
+      ? { "@react-native-gpui/v8": { platforms: { desktop: null } } }
+      : {}),
     "@paseo/gpui-ghostty-terminal": {
       root: path.resolve(__dirname, "../../paseo-ghostty-terminal"),
     },

@@ -20,6 +20,7 @@ import {
   resolveConfiguredAppIcon,
   stageLinuxDesktopAssets,
   verifyAsciiBundle,
+  verifyBundleSources,
   verifyLinuxDesktopAssets,
 } from "../../../scripts/gpui.mjs";
 import {
@@ -398,6 +399,23 @@ test("stageLinuxDesktopAssets, verifyLinuxDesktopAssets, and symlinked Linux lau
     assert.throws(() => verifyLinuxDesktopAssets(pkgDir, binaryName, repoRoot), /does not match/);
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("GPUI checks routes and excludes WebView in Windows and Unix source maps", () => {
+  for (const paths of [path.win32, path.posix]) {
+    const sources = [
+      paths.join("app", "src", "app", "_layout.tsx"),
+      paths.join("app", "src", "app", "new.tsx"),
+      paths.join("app", "src", "app", "h", "[serverId]", "workspace", "[workspaceId]", "index.tsx"),
+    ];
+    verifyBundleSources(sources);
+    assert.throws(
+      () => verifyBundleSources(sources.slice(1)),
+      /missing Paseo route: src\/app\/_layout/,
+    );
+    const webview = paths.join("node_modules", "react-native-webview", "src", "index.ts");
+    assert.throws(() => verifyBundleSources([...sources, webview]), /must not include WebView/);
   }
 });
 

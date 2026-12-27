@@ -1,3 +1,5 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 rn_gpui_module::include_specs!();
 
 mod services;
@@ -16,7 +18,7 @@ fn main() {
         env!("RN_GPUI_APP_NAME"),
         env!("RN_GPUI_APP_ID"),
     )
-    .js_engine("v8")
+    .js_engine(option_env!("RN_GPUI_JS_ENGINE").unwrap_or("v8"))
     // On macOS, disable GPUI canvas glyph dilation (matching Electron's
     // `-webkit-font-smoothing: antialiased`) without modifying `AppleFontSmoothing`
     // or thinning native AppKit menus; no-op on other platforms.

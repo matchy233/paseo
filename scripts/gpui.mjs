@@ -263,10 +263,11 @@ function run(command, args, env = {}) {
   const result = spawnSync(command, args, {
     cwd: project,
     stdio: "inherit",
+    windowsHide: true,
+    shell: process.platform === "win32" && command === "npm",
     env: {
       ...process.env,
       PASEO_RENDERER: "gpui",
-      RN_GPUI_JS_ENGINE: process.env.RN_GPUI_JS_ENGINE ?? "v8",
       CARGO_BUILD_JOBS: process.env.CARGO_BUILD_JOBS ?? "4",
       ...env,
     },
@@ -613,9 +614,17 @@ function bundleApp(artifacts, sourceBundle, extra) {
     ...extra,
   ]);
   const map = JSON.parse(readFileSync(path.join(artifacts, "paseo.bundle.map"), "utf8"));
-  const sources = map.sections
-    ? map.sections.flatMap((section) => section.map.sources)
-    : map.sources;
+  verifyBundleSources(
+    map.sections ? map.sections.flatMap((section) => section.map.sources) : map.sources,
+  );
+  if (isProductionBundle(extra)) {
+    verifyAsciiBundle(sourceBundle);
+  }
+  compileBundle(artifacts, sourceBundle, extra);
+}
+
+export function verifyBundleSources(paths) {
+  const sources = paths.map((source) => source.replaceAll("\\", "/"));
   if (sources.some((source) => source.includes("/react-native-webview/")))
     throw new Error("GPUI bundle must not include WebView modules");
   for (const route of [
@@ -626,10 +635,6 @@ function bundleApp(artifacts, sourceBundle, extra) {
     if (!sources.some((source) => source.endsWith(route)))
       throw new Error(`GPUI bundle is missing Paseo route: ${route}`);
   }
-  if (isProductionBundle(extra)) {
-    verifyAsciiBundle(sourceBundle);
-  }
-  compileBundle(artifacts, sourceBundle, extra);
 }
 
 async function buildOrRunApp(action, artifacts, sourceBundle, extra) {
@@ -811,7 +816,7 @@ async function main() {
   const extra = process.argv.slice(3);
   const artifacts = path.join(root, ".artifacts/gpui");
   const sourceBundle = path.join(artifacts, "paseo.bundle");
-  process.env.RN_GPUI_JS_ENGINE ??= "v8";
+  process.env.RN_GPUI_JS_ENGINE ??= process.platform === "win32" ? "hermes" : "v8";
   mkdirSync(artifacts, { recursive: true });
 
   if (action === "install") {

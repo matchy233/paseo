@@ -1,6 +1,5 @@
 use crate::{NativePaseoDesktopEvents, NativePaseoDesktopSpec};
 use rn_gpui_module::ModuleError;
-use std::io::Read;
 
 pub struct PaseoDesktop {
     database: std::sync::Mutex<Option<rusqlite::Connection>>,
@@ -14,6 +13,13 @@ impl PaseoDesktop {
             .lock()
             .map_err(|e| ModuleError::new(e.to_string()))?;
         if guard.is_none() {
+            #[cfg(windows)]
+            let base = std::env::var_os("RN_GPUI_APP_DATA_DIR")
+                .filter(|path| !path.is_empty())
+                .or_else(|| std::env::var_os("LOCALAPPDATA"))
+                .map(std::path::PathBuf::from)
+                .ok_or_else(|| ModuleError::new("LOCALAPPDATA is not set"))?;
+            #[cfg(not(windows))]
             let base = std::env::var("XDG_DATA_HOME")
                 .map(std::path::PathBuf::from)
                 .unwrap_or_else(|_| {
@@ -127,9 +133,7 @@ impl NativePaseoDesktopSpec for PaseoDesktop {
             return Err(ModuleError::new("Invalid random byte count"));
         }
         let mut bytes = vec![0u8; length as usize];
-        std::fs::File::open("/dev/urandom")
-            .and_then(|mut source| source.read_exact(&mut bytes))
-            .map_err(|error| ModuleError::new(error.to_string()))?;
+        getrandom::fill(&mut bytes).map_err(|error| ModuleError::new(error.to_string()))?;
         Ok(bytes.into_iter().map(f64::from).collect())
     }
 }

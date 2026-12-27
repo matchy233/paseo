@@ -5912,6 +5912,7 @@ dependencies = [
 name = "react-native-gpui-paseo-gpui"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.4.3",
  "gpui",
  "gpui_platform",
  "image",
