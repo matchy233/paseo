@@ -1,9 +1,8 @@
 # Experimental GPUI client
 
-Run Paseo's existing React Native app in a native GPUI window on Linux or macOS. This is
-a community starting point: the real workspace UI runs, but terminal/diff
-renderers and several native services still need porting. The normal desktop
-build remains Electron. The native app connects to a separately running daemon.
+Run Paseo's React Native app in a native GPUI window on Linux, macOS or
+[Windows x64](#build-a-windows-x64-test-copy). The normal desktop build
+remains Electron. The native app connects to a separately running daemon.
 
 ## Nightly experimental downloads
 
@@ -32,8 +31,8 @@ Use an already-running compatible daemon and replace `localhost:6768` with its
 endpoint. These GPUI commands never start or restart a daemon. The address is
 inlined at bundle time. The app's normal connection/authentication rules apply.
 
-You also need Rust stable through rustup, CMake, Ninja, Clang, Linux X11/Wayland
-development libraries, and Vulkan. The tested Linux x86_64 host already had
+You also need Rust stable through rustup, CMake, Ninja and Clang. On Linux,
+install the X11/Wayland development libraries and Vulkan. The tested Linux x86_64 host already had
 most build tools; it additionally needed `libxkbcommon-x11-dev`. Microphone capture links ALSA, so
 install `libasound2-dev` (Debian, Ubuntu) or `alsa-lib-devel` (Fedora). A clean-machine
 prerequisite check is still needed. The first native build downloads dependencies
@@ -42,13 +41,34 @@ and builds Rust/C++; allow several minutes and several GB of disk. It also fetch
 needs libclang.
 
 `dev:gpui` bundles the app, autolinks native modules, builds, and opens the window.
-Restart after editing. It uses an offline production JavaScript bundle (`paseo.bundle`)
-executed by V8 14.6 (`@react-native-gpui/v8`); Fast Refresh is not wired
-into this launcher. `build:gpui` builds without opening a window.
+Restart after editing. The launcher uses an offline production bundle with V8
+on macOS and Linux and Hermes on Windows. It does not support Fast Refresh.
+`build:gpui` builds without opening a window.
 `gpui:bundle -- --dev false` writes the bundle to `.artifacts/gpui/`: the
 JS source (`paseo.bundle`), its source map, and assets. Bundle validation checks
 that the real routes are present and that no `react-native-webview` modules
 were included.
+
+## Build a Windows x64 test copy
+
+Use the MSVC Rust toolchain, Visual Studio's C++ build tools and a Windows SDK.
+Put CMake and Ninja on `PATH` and point `LIBCLANG_PATH` at the directory containing
+`libclang.dll`. The terminal's code generator needs permission to create directory
+symlinks. Keep the checkout and Cargo target paths short. From PowerShell at
+the repository root, after `npm ci`:
+
+```powershell
+npm run build:app-deps
+npm run gpui:install
+npm run build:gpui -- --release
+```
+
+Copy `react-native-gpui-paseo-gpui.exe` and the adjacent `ghostty-vt.dll`,
+`hermesvm.dll` and `jsi.dll` from Cargo's `release` directory into an empty folder.
+Put `.artifacts/gpui/paseo.hbc` there as `index.bundle` and copy
+`.artifacts/gpui/assets/assets` there as `assets`. Test the folder outside the checkout.
+The pinned V8 package has no Windows binary. Autolinking it makes CMake fail
+even when the launcher selects Hermes.
 
 ## Build a macOS test DMG
 
@@ -77,7 +97,6 @@ It contains `Paseo GPUI.app` with ad-hoc signing and the library-validation
 exception required for loading ad-hoc dylibs under hardened runtime. It is not
 notarized or signed with Developer ID. Copy it out of the mounted DMG before testing. Its daemon
 address is fixed at bundle time, and the installer does not include a daemon.
-Native terminals and diff rendering remain unsupported.
 
 The CLI does not yet apply `bundle.macos.infoPlist` from `desktop/desktop.json`, so the
 packaged app has no `NSMicrophoneUsageDescription` and macOS refuses the microphone
@@ -127,13 +146,13 @@ iOS, Android, web, and macOS all run from the same app code. This target does to
 ```text
 Existing Paseo RootApp + Expo Router + state/client/plugin code
                          |
-                  React in Hermes
+               React in V8 or Hermes
                          |
                React Native Fabric
                          |
               Rust GPUI native renderer
                          |
-                  Linux GPU window
+                Native desktop window
 
 Existing Paseo client <-- WebSocket --> separately running Node daemon
 ```
@@ -158,14 +177,14 @@ controlled CPU, memory, startup, or frame-time results against these alternative
 
 ## What belongs in the change
 
-| Area                                                                   | Why it is here                                                                                                                                                                                                                                                                                                                                      |
-| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/app/gpui/package.json` and `package-lock.json`               | Pinned tarballs from a [getpaseo/react-native-gpui](https://github.com/getpaseo/react-native-gpui/releases) release (`paseo-*`) for `@react-native-gpui/{cli,codegen,core,driver,hermes,v8}` and the seven `@react-native-gpui/*` modules (Hermes stays installed for `@react-native-gpui/worklets` headers while V8 14.6 is the active JS engine). |
-| `packages/app/gpui/desktop/Cargo.lock`                                 | Pins Rust crates for the desktop shell (`../node_modules/@react-native-gpui/core/ReactGpui/...` path dependencies).                                                                                                                                                                                                                                 |
-| `desktop/`, `index.js`, `routes.js`, Metro/Babel config, root launcher | Register the full app, select the native runtime, compile native services, and bundle the actual route graph. The explicit route context prevents an apparently successful build with no app routes.                                                                                                                                                |
-| `adapters/`                                                            | Desktop implementations of npm packages used by the app, plus explicit unavailable-capability implementations for mobile packages. Limited ports, not complete replacements for Expo/Unistyles. App-module overrides live next to the shared files as `.gpui.ts` / `.gpui.tsx`.                                                                     |
-| Shared app edits                                                       | One capability gate for alpha-mask shimmer. GPUI shows the logo and labels without that effect. Existing web/iOS/Android paths keep their behavior.                                                                                                                                                                                                 |
-| Native tests and this guide                                            | Make the working slice reproducible and give contributors bounded follow-up work.                                                                                                                                                                                                                                                                   |
+| Area                                                                   | Why it is here                                                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/app/gpui/package.json` and `package-lock.json`               | Pinned tarballs from a [getpaseo/react-native-gpui](https://github.com/getpaseo/react-native-gpui/releases) release (`paseo-*`) for `@react-native-gpui/{cli,codegen,core,driver,hermes,v8}` and the seven `@react-native-gpui/*` modules. The V8 builds also need Hermes for `@react-native-gpui/worklets` headers. |
+| `packages/app/gpui/desktop/Cargo.lock`                                 | Pins Rust crates for the desktop shell (`../node_modules/@react-native-gpui/core/ReactGpui/...` path dependencies).                                                                                                                                                                                                  |
+| `desktop/`, `index.js`, `routes.js`, Metro/Babel config, root launcher | Register the full app, select the native runtime, compile native services, and bundle the actual route graph. The explicit route context prevents an apparently successful build with no app routes.                                                                                                                 |
+| `adapters/`                                                            | Desktop implementations of npm packages used by the app, plus explicit unavailable-capability implementations for mobile packages. Limited ports, not complete replacements for Expo/Unistyles. App-module overrides live next to the shared files as `.gpui.ts` / `.gpui.tsx`.                                      |
+| Shared app edits                                                       | One capability gate for alpha-mask shimmer. GPUI shows the logo and labels without that effect. Existing web/iOS/Android paths keep their behavior.                                                                                                                                                                  |
+| Native tests and this guide                                            | Make the working slice reproducible and give contributors bounded follow-up work.                                                                                                                                                                                                                                    |
 
 ### Testing changes against a local fork checkout
 
@@ -193,18 +212,18 @@ The macOS build also passed draft restoration after restarting the native proces
 
 The following are not feature-parity claims:
 
-| Area                               | Current state                                                                                                                                                 |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Styling                            | Adapter evaluates existing Unistyles theme/style factories and breakpoints. No Nitro shadow-tree integration. Full theme/resize behavior needs QA.            |
-| Storage/crypto/localization        | Native filesystem + SQLite + SHA-256 + OS randomness. Intl ships English locale data and IANA time zones. The Rust service contains Linux-specific OS access. |
-| Clipboard/files                    | Text clipboard, native file dialogs, PNG/JPEG picking, and download/export adapters exist. End-to-end dialog/transfer coverage is still missing.              |
-| Voice/camera/push/power inhibition | Unavailable. Requests either report the missing capability or use the app's existing unavailable-capability implementation.                                   |
-| Image conversion/image clipboard   | Unavailable. The picker accepts PNG/JPEG without conversion.                                                                                                  |
-| Mermaid/HTML/document previews     | Mermaid and HTML show source. Document previews report unavailable. No embedded browser backend.                                                              |
-| Terminals                          | No GPUI terminal yet. GPUI falls through to the mobile view, which expects an Expo `PaseoTerminal` component.                                                 |
-| Diffs                              | `surface.gpui.tsx` lays diff lines out with React Native views and text. No inline review, drag selection, or scroll-to-file yet.                             |
-| Plugins                            | The existing loader evaluates JS and injects host React/RN. No end-to-end plugin verification on GPUI yet.                                                    |
-| Other platforms                    | Linux x86_64 and macOS arm64 have been exercised. Windows remains unverified.                                                                                 |
+| Area                               | Current state                                                                                                                                                |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Styling                            | Adapter evaluates existing Unistyles theme/style factories and breakpoints. No Nitro shadow-tree integration. Full theme/resize behavior needs QA.           |
+| Storage/crypto/localization        | Native filesystem + SQLite + SHA-256 + OS randomness. Windows stores the replica under `%LOCALAPPDATA%\paseo-gpui`. Without `TZ`, Windows falls back to UTC. |
+| Clipboard/files                    | Text clipboard, native file dialogs, PNG/JPEG picking, and download/export adapters exist. End-to-end dialog/transfer coverage is still missing.             |
+| Voice/camera/push/power inhibition | Unavailable. Requests either report the missing capability or use the app's existing unavailable-capability implementation.                                  |
+| Image conversion/image clipboard   | Unavailable. The picker accepts PNG/JPEG without conversion.                                                                                                 |
+| Mermaid/HTML/document previews     | Mermaid and HTML show source. Document previews report unavailable. No embedded browser backend.                                                             |
+| Terminals                          | The [GPUI terminal](../../paseo-ghostty-terminal/README.md) uses `libghostty-vt` for the terminal state and GPUI for drawing. The daemon runs the shell.     |
+| Diffs                              | `surface.gpui.tsx` lays diff lines out with React Native views and text. No inline review, drag selection, or scroll-to-file yet.                            |
+| Plugins                            | The existing loader evaluates JS and injects host React/RN. No end-to-end plugin verification on GPUI yet.                                                   |
+| Windows x64                        | The MSVC build uses Hermes and a separate daemon. [Build a test copy](#build-a-windows-x64-test-copy) to check it outside the checkout.                      |
 
 The initial stripped development executable was about 68 MiB, with about 10 MiB
 of Hermes/JSI libraries and a 21 MiB JS bundle, approximately 100 MiB uncompressed.
@@ -215,15 +234,9 @@ does not establish memory usage or a size advantage over another renderer.
 
 Each experiment should preserve the real app and demonstrate a user workflow.
 
-1. **Native terminal.** Add `terminal-emulator.gpui.tsx` beside
-   [`terminal-emulator.tsx`](../src/components/terminal-emulator.tsx), implementing
-   the raw byte-stream contract in
-   [`terminal-emulator-contract.ts`](../src/components/terminal-emulator-contract.ts)
-   with native `libghostty-vt` as the emulator. Do not port the mobile
-   `PaseoTerminalView`: its cell frames come from a headless xterm running in JS.
-   Verify resize/replay, keyboard/IME/paste, scrollback/selection, and the existing
-   Unicode corpus. [Terminal rendering](../../../docs/terminal-rendering.md)
-   describes the behavior to match.
+1. **Native terminal.** Verify resize, replay, keyboard, IME, paste, scrollback
+   and selection against a live shell. Check the Unicode corpus from
+   [Terminal rendering](../../../docs/terminal-rendering.md).
 2. **Diff surface.** Keep `src/git/diff-document`'s model and review actions;
    add GPUI text measurement and painting instead of the Skia surface. Test
    unified/split views, wrapping, scrolling, selection, and inline reviews on
@@ -235,8 +248,8 @@ Each experiment should preserve the real app and demonstrate a user workflow.
 4. **Native services and styling.** Exercise dialogs, downloads, clipboard,
    persistence/restart, theme switching, resizing, and focus. Replace the narrow
    adapters with complete implementations only where the app needs them.
-5. **Portability and packaging.** Build on clean Linux, then macOS/Windows. Replace
-   Linux-only randomness/timezone access, check font/shaping and IME behavior, and
+5. **Portability and packaging.** Build on clean Linux, macOS and Windows. Check
+   time zone detection, font shaping and IME behavior, and
    verify relocatable libraries/assets. Measure a release build and a controlled
    workflow before claiming a performance or size improvement.
 6. **Bundled daemon, independently.** First run the unchanged daemon under Bun
