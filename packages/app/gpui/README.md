@@ -60,13 +60,13 @@ the repository root, after `npm ci`:
 ```powershell
 npm run build:app-deps
 npm run gpui:install
-npm run build:gpui -- --release
+npm run build:gpui -- --release --locked
+node packages/app/gpui/package-windows.mjs
 ```
 
-Copy `react-native-gpui-paseo-gpui.exe` and the adjacent `ghostty-vt.dll`,
-`hermesvm.dll` and `jsi.dll` from Cargo's `release` directory into an empty folder.
-Put `.artifacts/gpui/paseo.hbc` there as `index.bundle` and copy
-`.artifacts/gpui/assets/assets` there as `assets`. Test the folder outside the checkout.
+The packager writes `Paseo-GPUI-Windows-x64.zip` and `SHA256SUMS-Windows-x64.txt`
+to `.artifacts/gpui/windows/`. Extract the whole archive and run `Paseo-GPUI.exe`
+with the x64 Visual C++ runtime installed. Keep the assets and DLLs next to it.
 The pinned V8 package has no Windows binary. Autolinking it makes CMake fail
 even when the launcher selects Hermes.
 

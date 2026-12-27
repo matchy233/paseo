@@ -13,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { verifyWindowsBinary } from "./package-windows.mjs";
 
 import {
   applyMacosInfoPlist,
@@ -400,6 +401,23 @@ test("stageLinuxDesktopAssets, verifyLinuxDesktopAssets, and symlinked Linux lau
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }
+});
+
+test("Windows GPUI packages require x64 PE files and a graphical executable", () => {
+  const pe = Buffer.alloc(256);
+  pe.write("MZ");
+  pe.writeUInt32LE(80, 60);
+  pe.write("PE\0\0", 80);
+  pe.writeUInt16LE(0x8664, 84);
+  pe.writeUInt16LE(0x20b, 104);
+  pe.writeUInt16LE(2, 172);
+  verifyWindowsBinary("Paseo-GPUI.exe", pe);
+  pe.writeUInt16LE(3, 172);
+  assert.throws(() => verifyWindowsBinary("Paseo-GPUI.exe", pe), /GUI/);
+  verifyWindowsBinary("hermesvm.dll", pe);
+  pe.writeUInt16LE(0xaa64, 84);
+  assert.throws(() => verifyWindowsBinary("hermesvm.dll", pe), /x64/);
+  assert.throws(() => verifyWindowsBinary("jsi.dll", Buffer.from("not PE")), /PE/);
 });
 
 test("GPUI checks routes and excludes WebView in Windows and Unix source maps", () => {

@@ -376,7 +376,10 @@ function compileBundle(artifacts, sourceBundle, extra) {
   if (engineFetchScript && existsSync(engineFetchScript)) {
     run("node", [engineFetchScript]);
   }
-  jsEngineBundle().compile({ input: sourceBundle, output, dev: false });
+  // Hermes records its input path in the bytecode.
+  const input =
+    process.platform === "win32" ? path.relative(process.cwd(), sourceBundle) : sourceBundle;
+  jsEngineBundle().compile({ input, output, dev: false });
 }
 
 function runtimeBundlePath(artifacts, sourceBundle) {
