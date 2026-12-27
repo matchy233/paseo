@@ -1,4 +1,13 @@
 fn main() {
+    #[cfg(windows)]
+    {
+        println!("cargo:rerun-if-changed=windows.rc");
+        println!("cargo:rerun-if-changed=../../../desktop/assets/icon.ico");
+        embed_resource::compile("windows.rc", embed_resource::NONE)
+            .manifest_required()
+            .expect("embedding the Paseo window icon");
+    }
+
     // Forwards the engine's Node-API exports out of this executable, which is
     // what lets a stock `.node` addon resolve them on Windows.
     //

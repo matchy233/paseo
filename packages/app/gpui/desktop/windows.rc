@@ -1,0 +1,2 @@
+// gpui_windows loads resource 1 when it registers the window class.
+1 ICON "../../../desktop/assets/icon.ico"

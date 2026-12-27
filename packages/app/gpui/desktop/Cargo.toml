@@ -32,6 +32,9 @@ codegen-units = 1
 rn-gpui-module-build = { path = "../node_modules/@react-native-gpui/core/ReactGpui/rn-gpui-module-build" }
 serde_json = "1"
 
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"
+
 [features]
 visual-capture = ["react-native-gpui/visual-capture"]
 test-driver = ["react-native-gpui/test-driver"]
