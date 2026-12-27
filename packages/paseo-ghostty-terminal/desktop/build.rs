@@ -37,9 +37,15 @@ fn link(target: &Path, at: &Path) {
     #[cfg(windows)]
     use std::os::windows::fs::symlink_dir as symlink;
 
-    if fs::read_link(at).is_ok_and(|existing| existing == target) {
-        return;
+    if at.is_symlink() {
+        let resolved = fs::canonicalize(target).expect("resolving codegen input");
+        if fs::canonicalize(at).is_ok_and(|existing| existing == resolved) {
+            return;
+        }
+        #[cfg(unix)]
+        fs::remove_file(at).expect("removing old codegen link");
+        #[cfg(windows)]
+        fs::remove_dir(at).expect("removing old codegen link");
     }
-    let _ = fs::remove_file(at);
     symlink(target, at).unwrap_or_else(|error| panic!("linking {}: {error}", at.display()));
 }
