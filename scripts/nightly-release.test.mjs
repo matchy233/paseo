@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { latestGpuiNightly, planWindowsRelease, stageUpstream } from "./gpui-windows-nightly.mjs";
 import {
   ANDROID_PLATFORM_ARTIFACTS,
   backfillApprovedIosBuilds,
@@ -15,6 +16,7 @@ import {
   findReleaseByTag,
   findReusableAndroidRun,
   findReusableDesktopRun,
+  gpuiNightlyAssetNames,
   isNightlyReleaseTag,
   listPrunedNightlyReleases,
   markReleasePublished,
@@ -85,6 +87,73 @@ function createRepository() {
 function nightAt(day) {
   return new Date(`2026-12-${day}T23:00:00.000Z`);
 }
+
+test("Windows follows the newest published Nightly with both macOS GPUI assets", () => {
+  function release(day) {
+    const version = `0.22.5-nightly.202612${day}.1`;
+    const { macos, checksums } = gpuiNightlyAssetNames(version);
+    return {
+      tag_name: `v${version}`,
+      published_at: nightAt(day).toISOString(),
+      assets: [{ name: macos }, { name: checksums }],
+    };
+  }
+  const latest = release(22);
+  const partial = release(23);
+  const releases = [
+    release(21),
+    { ...partial, draft: true },
+    { ...partial, tag_name: "v0.22.5" },
+    { ...partial, published_at: null },
+    { ...partial, assets: partial.assets.slice(0, 1) },
+    { ...partial, assets: partial.assets.slice(1) },
+  ];
+  assert.equal(latestGpuiNightly([...releases, latest]), latest.tag_name);
+  assert.equal(latestGpuiNightly(releases.slice(1)), undefined);
+});
+
+test("Windows retries unpublished builds and never relabels a preview as a Nightly", () => {
+  const tag = "v0.22.5-nightly.20261226.1";
+  const state = { commit: "a".repeat(40), observed: tag };
+  const preview = { ...state, preview: true };
+  const name = "gpui-windows-0.22.5-nightly.20261226.1";
+  assert.equal(planWindowsRelease(preview, tag, []).release, "gpui-windows-preview-aaaaaaaaa");
+  assert.deepEqual(planWindowsRelease(state, tag, []), { release: name, sync: false });
+  assert.equal(planWindowsRelease(state, tag, [name]), undefined);
+  assert.equal(planWindowsRelease(state, undefined, []), undefined);
+  assert.deepEqual(planWindowsRelease(preview, "v0.22.5-nightly.20261227.1", [name]), {
+    release: "gpui-windows-0.22.5-nightly.20261227.1",
+    sync: true,
+  });
+});
+
+test("Windows sync keeps fork patches and workflows, stops on conflicts and refuses rollback", (t) => {
+  const repo = createRepository();
+  t.after(repo.cleanup);
+  const write = (file, value) => writeFileSync(path.join(repo.directory, file), value);
+  const workflow = ".github/workflows/example.yml";
+  mkdirSync(path.join(repo.directory, ".github/workflows"), { recursive: true });
+  write(workflow, "original");
+  write("app.txt", "original");
+  const base = repo.commit("base");
+  write(workflow, "upstream");
+  write("asset.png", Buffer.from([0, 4, 255]));
+  const next = repo.commit("new upstream asset");
+  write("app.txt", "upstream");
+  const conflict = repo.commit("upstream edits the same line");
+  repo.git(["checkout", "-q", "-b", "gpui-windows", base]);
+  write("app.txt", "Windows");
+  repo.commit("Windows patches");
+  stageUpstream(repo.directory, base, next);
+  assert.equal(repo.git(["show", `:${workflow}`]), "original");
+  assert.equal(repo.git(["show", ":app.txt"]), "Windows");
+  assert.deepEqual(readFileSync(path.join(repo.directory, "asset.png")), Buffer.from([0, 4, 255]));
+  const synced = repo.commit("sync");
+  assert.throws(() => stageUpstream(repo.directory, next, base), /ancestor/);
+  assert.throws(() => stageUpstream(repo.directory, next, conflict), /git apply/);
+  assert.equal(repo.head(), synced);
+  assert.match(repo.git(["ls-files", "--unmerged"]), /app.txt/);
+});
 
 function plan(repository, state, { stable, day }) {
   return planNightly({
