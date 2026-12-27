@@ -10,6 +10,12 @@ Experimental GPUI tester builds (`Paseo-GPUI-NATIVE-EXPERIMENTAL-*`) are publish
 [Paseo Nightly prerelease](https://github.com/getpaseo/paseo/releases); see the
 [Nightly release notes](../../../docs/release.md#nightly) for build details and asset names.
 
+The [Windows x64 prereleases](https://github.com/matchy233/paseo/releases) are unofficial.
+The fork checks hourly for a published Nightly with a macOS GPUI image and checksums.
+It carries the Windows changes forward and keeps its own workflows. A conflict or
+failed build stops publication. The initial preview uses a newer upstream commit
+than the last Nightly available when the fork started tracking releases.
+
 Both macOS (15+, Apple silicon) and Linux (x64, graphical desktop with Vulkan) builds require a
 separately running Paseo daemon. Use Direct connection or paste a pairing link (QR scanning is
 unavailable), and download updates manually. Electron remains the default desktop download and

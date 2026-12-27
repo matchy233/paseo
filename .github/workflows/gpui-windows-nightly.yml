@@ -1,0 +1,86 @@
+name: GPUI Windows Nightly
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: gpui-windows-nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    if: github.repository == 'matchy233/paseo' && github.ref == 'refs/heads/gpui-windows'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      source: ${{ steps.plan.outputs.source }}
+      commit: ${{ steps.sync.outputs.commit }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - name: Check published GPUI Nightlies and stage upstream changes
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/gpui-windows-nightly.mjs
+      - name: Record the source to build
+        id: sync
+        if: steps.plan.outputs.release != ''
+        env:
+          SYNC: ${{ steps.plan.outputs.sync }}
+          NIGHTLY: ${{ steps.plan.outputs.nightly }}
+        run: |
+          if [[ "$SYNC" == true ]]; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m "chore(gpui): sync $NIGHTLY"
+            git push origin HEAD:refs/heads/gpui-windows
+          fi
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: sync
+    if: needs.sync.outputs.commit != ''
+    uses: ./.github/workflows/gpui-windows.yml
+    with:
+      commit: ${{ needs.sync.outputs.commit }}
+
+  publish:
+    needs: [sync, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: gpui-windows-x64
+      - name: Verify downloaded ZIP and checksum
+        run: |
+          sha256sum Paseo-GPUI-Windows-x64.zip | cmp - SHA256SUMS-Windows-x64.txt
+          unzip -tq Paseo-GPUI-Windows-x64.zip
+      - name: Publish the verified Windows build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE: ${{ needs.sync.outputs.release }}
+          SOURCE: ${{ needs.sync.outputs.source }}
+          COMMIT: ${{ needs.sync.outputs.commit }}
+        run: |
+          head=$(gh api "repos/$GH_REPO/git/ref/heads/gpui-windows" --jq .object.sha)
+          [[ "$head" == "$COMMIT" ]] || { echo "Branch changed during build" >&2; exit 1; }
+          gh release create "$RELEASE" Paseo-GPUI-Windows-x64.zip SHA256SUMS-Windows-x64.txt \
+            --target "$COMMIT" --prerelease --latest=false \
+            --title "Paseo GPUI Windows x64 ${RELEASE#gpui-windows-}" \
+            --notes "Unofficial Windows x64 build of https://github.com/getpaseo/paseo/commit/$SOURCE with the fork's Windows changes. Extract the ZIP and run Paseo-GPUI.exe. Requires the x64 Visual C++ runtime and a separate Paseo daemon."
