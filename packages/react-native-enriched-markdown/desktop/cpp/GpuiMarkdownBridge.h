@@ -1,7 +1,7 @@
 #pragma once
 
 #include <react/renderer/core/LayoutConstraints.h>
-#include <react/renderer/graphics/Geometry.h>
+#include <react/renderer/graphics/Size.h>
 #include <cstdint>
 #include <memory>
 #include <string>
