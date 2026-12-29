@@ -48,13 +48,13 @@ gpui_platform = { git = "https://github.com/getpaseo/gpui-fast", rev = "923e5be1
 ] }
 
 [dependencies]
-getrandom = "0.4"
 serde_json = "1"
 sha2 = "0.10"
 rusqlite = { version = "0.38", features = ["bundled"] }
 rn-gpui-module = { path = "../node_modules/@react-native-gpui/core/ReactGpui/rn-gpui-module" }
 rn-gpui-autolink = { path = "autolink" }
 react-native-gpui = { path = "../node_modules/@react-native-gpui/core/ReactGpui/rn-gpui" }
+getrandom = "0.4"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 image = { version = "0.25.1", default-features = false, features = ["png"] }
