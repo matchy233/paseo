@@ -3,6 +3,8 @@ name: GPUI Windows x64
 on:
   push:
     branches: [gpui-windows]
+  pull_request:
+    branches: [gpui-windows]
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -15,7 +17,7 @@ permissions:
 
 jobs:
   build:
-    if: github.repository == 'matchy233/paseo' && github.ref == 'refs/heads/gpui-windows'
+    if: github.repository == 'matchy233/paseo' && (github.ref == 'refs/heads/gpui-windows' || github.base_ref == 'gpui-windows')
     runs-on: windows-2025
     timeout-minutes: 90
     env:

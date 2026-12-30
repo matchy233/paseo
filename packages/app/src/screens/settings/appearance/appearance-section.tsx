@@ -30,7 +30,7 @@ import {
   type ContentWidthPreset,
 } from "@/hooks/use-settings";
 import { DEFAULT_MONO_FONT_STACK, DEFAULT_UI_FONT_STACK } from "@/styles/theme";
-import { supportsInterfaceFontFamily } from "@/constants/presentation";
+import { showsInterfaceFontFamilySetting } from "@/constants/presentation";
 import { settingsStyles } from "@/styles/settings";
 import { AppearancePreview } from "./appearance-preview";
 
@@ -397,7 +397,7 @@ export function AppearanceSection() {
       </SettingsSection>
       <SettingsSection title={t("settings.appearance.fonts.title")}>
         <SettingsCard>
-          {supportsInterfaceFontFamily ? (
+          {showsInterfaceFontFamilySetting ? (
             <FontFamilyRow
               title={t("settings.appearance.fonts.interfaceFont")}
               hint={t("settings.appearance.fonts.interfaceFontHint")}
