@@ -13,6 +13,10 @@ execute_process(
   WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
   COMMAND_ERROR_IS_FATAL ANY)
 
+# V8Runtime.cpp and V8CodeCache.cpp both define a file-local steadyNowMs.
+set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/V8CodeCache.cpp"
+  DIRECTORY "${CMAKE_SOURCE_DIR}" PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+
 add_library(paseo_windows_v8 SHARED IMPORTED GLOBAL)
 set_target_properties(paseo_windows_v8 PROPERTIES
   IMPORTED_IMPLIB "${sdk}/v8.lib"
