@@ -23,7 +23,7 @@ npm run gpui:install
 EXPO_PUBLIC_LOCAL_DAEMON=localhost:6768 npm run dev:gpui
 ```
 
-The launcher uses V8 on macOS and Linux and Hermes on Windows. The daemon address is fixed at bundle time. There is no Fast Refresh, so restart after editing. `npm run build:gpui` builds without opening a window.
+The launcher uses V8 on macOS, Linux, and Windows. The daemon address is fixed at bundle time. There is no Fast Refresh, so restart after editing. `npm run build:gpui` builds without opening a window.
 
 You also need Rust stable (rustup), CMake, Ninja, Clang, and libclang. On Linux, install the X11/Wayland development libraries, Vulkan, `libxkbcommon-x11-dev`, and ALSA headers (`libasound2-dev` or `alsa-lib-devel`). The first build downloads dependencies and takes several GB of disk.
 
@@ -47,8 +47,9 @@ node packages/app/gpui/package-windows.mjs
 The packager writes `Paseo-GPUI-Windows-x64.zip` and `SHA256SUMS-Windows-x64.txt`
 to `.artifacts/gpui/windows/`. Extract the whole archive and run `Paseo-GPUI.exe`
 with the x64 Visual C++ runtime installed. Keep the assets and DLLs next to it.
-The pinned V8 package has no Windows binary. Autolinking it makes CMake fail
-even when the launcher selects Hermes.
+The Windows build downloads the x64 V8 SDK and checks its SHA-256 during `npm run gpui:install`.
+The SDK supplies the headers, import library, and `v8.dll`. The build uses the V8 bridge
+from the pinned GPUI package and adapts its disk cache to Windows file APIs.
 
 Windows stores the replica under `%LOCALAPPDATA%\paseo-gpui`. Without `TZ`, Windows falls back to UTC.
 

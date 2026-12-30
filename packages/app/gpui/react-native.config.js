@@ -27,7 +27,12 @@ module.exports = {
       root: path.resolve(__dirname, "../../react-native-enriched-markdown"),
     },
     ...(process.platform === "win32"
-      ? { "@react-native-gpui/v8": { platforms: { desktop: null } } }
+      ? {
+          "@react-native-gpui/hermes": { platforms: { desktop: null } },
+          "@react-native-gpui/v8": {
+            platforms: { desktop: { cmake: path.join(__dirname, "windows-v8") } },
+          },
+        }
       : {}),
   },
   reactNativePath: path.dirname(require.resolve("react-native/package.json")),

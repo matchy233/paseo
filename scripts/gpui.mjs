@@ -18,6 +18,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { isMainModule } from "./is-main-module.mjs";
+import { prepareWindowsV8, windowsV8Root } from "../packages/app/gpui/windows-v8/prepare.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const project = path.join(root, "packages/app/gpui");
@@ -352,7 +353,12 @@ function isSupportedV8Host() {
   );
 }
 
-function ensureV8Binaries() {
+async function ensureV8Binaries() {
+  if (process.platform === "win32") {
+    await prepareWindowsV8();
+    process.env.RN_GPUI_V8_ROOT = windowsV8Root;
+    return;
+  }
   if (!isSupportedV8Host()) return;
   if (!existsSync(path.join(project, v8FetchBinariesScript))) return;
   run("node", [v8FetchBinariesScript]);
@@ -641,7 +647,7 @@ export function verifyBundleSources(paths) {
 }
 
 async function buildOrRunApp(action, artifacts, sourceBundle, extra) {
-  ensureV8Binaries();
+  await ensureV8Binaries();
   run(process.execPath, [fileURLToPath(import.meta.url), "bundle", "--dev", "false"]);
   const appIcon =
     action === "run" ? await resolveConfiguredAppIcon(project, process.platform) : undefined;
@@ -727,7 +733,7 @@ async function packageLinux(artifacts, sourceBundle, extra) {
     throw new Error("gpui:package-linux only runs on Linux");
   }
   const outDir = parseLinuxOutDir(artifacts, extra);
-  ensureV8Binaries();
+  await ensureV8Binaries();
   run(process.execPath, [fileURLToPath(import.meta.url), "bundle", "--dev", "false"]);
   run("cargo", ["build", "--manifest-path", "desktop/Cargo.toml", "--release"], {
     RN_GPUI_AUTOLINK_MANIFEST: path.join(project, "desktop/autolink/autolink.json"),
@@ -819,14 +825,14 @@ async function main() {
   const extra = process.argv.slice(3);
   const artifacts = path.join(root, ".artifacts/gpui");
   const sourceBundle = path.join(artifacts, "paseo.bundle");
-  process.env.RN_GPUI_JS_ENGINE ??= process.platform === "win32" ? "hermes" : "v8";
+  process.env.RN_GPUI_JS_ENGINE ??= "v8";
   mkdirSync(artifacts, { recursive: true });
 
   if (action === "install") {
     const localRepo = parseLocalInstallArg(extra);
     run("npm", ["ci", "--workspaces=false"]);
     if (localRepo) installLocalRuntime(localRepo);
-    ensureV8Binaries();
+    await ensureV8Binaries();
   } else if (action === "bundle") {
     bundleApp(artifacts, sourceBundle, extra);
   } else if (action === "build" || action === "run") {

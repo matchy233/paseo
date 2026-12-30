@@ -1,0 +1,58 @@
+--- a/V8CodeCache.cpp
++++ b/V8CodeCache.cpp
+@@ -3,3 +3,4 @@
+ #include <sys/stat.h>
+-#include <unistd.h>
++#include <cstdlib>
++#include <io.h>
+
+@@ -129,10 +130,11 @@
+   Contents contents;
+-  const File file(std::fopen(path_.c_str(), "rb"));
+-  if (!file) {
++  FILE* stream = nullptr;
++  if (::_wfopen_s(&stream, path_.c_str(), L"rb") != 0) {
+     return contents;
+   }
++  const File file(stream);
+   contents.exists = true;
+-  struct stat info;
++  struct _stat64 info;
+   Header header;
+-  if (::fstat(::fileno(file.get()), &info) != 0 ||
++  if (::_fstat64(::_fileno(file.get()), &info) != 0 ||
+       std::fread(&header, sizeof header, 1, file.get()) != 1 ||
+@@ -158,5 +160,6 @@
+   }
+-  std::string temporary = path_.string() + ".XXXXXX";
+-  const int descriptor = ::mkstemp(temporary.data());
+-  if (descriptor < 0) {
++  std::wstring temporary = path_.wstring() + L".XXXXXX";
++  FILE* file = nullptr;
++  if (::_wmktemp_s(temporary.data(), temporary.size() + 1) != 0 ||
++      ::_wfopen_s(&file, temporary.c_str(), L"wbx") != 0) {
+     return false;
+@@ -166,7 +169,6 @@
+   std::memcpy(header.magic, kMagic, sizeof kMagic);
+-  FILE* file = ::fdopen(descriptor, "wb");
+-  bool written = file && std::fwrite(&header, sizeof header, 1, file) == 1 &&
++  bool written = std::fwrite(&header, sizeof header, 1, file) == 1 &&
+       std::fwrite(data.data, 1, size, file) == size;
+   // Closing flushes, which is where a full disk can show.
+-  written = (file ? std::fclose(file) : ::close(descriptor)) == 0 && written;
++  written = std::fclose(file) == 0 && written;
+   if (written) {
+--- a/GpuiV8Engine.cpp
++++ b/GpuiV8Engine.cpp
+@@ -64,3 +64,3 @@
+         rngpui::v8engine::enableCodeCache(
+-            *runtime, codeCacheDirectory_, dispatch);
++            *runtime, std::filesystem::u8path(codeCacheDirectory_), dispatch);
+       }
+--- a/V8Runtime.cpp
++++ b/V8Runtime.cpp
+@@ -1055,3 +1055,3 @@
+           stderr,
+-          "[v8] code cache %s: %s (%zu bytes)\n",
++          "[v8] code cache %ls: %s (%zu bytes)\n",
+           cacheFile->path().c_str(),

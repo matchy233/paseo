@@ -3,12 +3,15 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
+import { createScript } from "node:vm";
+import { verifyAsciiBundle } from "../../../scripts/gpui.mjs";
+import { windowsV8Root } from "./windows-v8/prepare.mjs";
 import { isMainModule } from "../../../scripts/is-main-module.mjs";
 import { writeChecksums } from "../../../scripts/release-checksums.mjs";
 
 const root = resolve(import.meta.dirname, "../../..");
 const app = "Paseo-GPUI";
-const dlls = ["ghostty-vt.dll", "hermesvm.dll", "jsi.dll"];
+const dlls = ["ghostty-vt.dll", "jsi.dll", "v8.dll"];
 
 export function verifyWindowsBinary(name, bytes) {
   assert(bytes.length >= 64 && bytes.toString("ascii", 0, 2) === "MZ", `${name}: invalid PE`);
@@ -25,6 +28,7 @@ export function verifyWindowsBinary(name, bytes) {
 function verifyPackage(dir) {
   const executable = readFileSync(join(dir, `${app}.exe`));
   verifyWindowsBinary(`${app}.exe`, executable);
+  assert(executable.includes("v8.dll"), "Expected a V8-linked executable");
   for (const dll of dlls) verifyWindowsBinary(dll, readFileSync(join(dir, dll)));
   const ico = readFileSync(join(root, "packages/desktop/assets/icon.ico"));
   for (let index = 0; index < ico.readUInt16LE(4); index++) {
@@ -33,8 +37,9 @@ function verifyPackage(dir) {
     const offset = ico.readUInt32LE(entry + 12);
     assert(executable.includes(ico.subarray(offset, offset + size)), `Missing icon ${index}`);
   }
-  const bundle = readFileSync(join(dir, "index.bundle"));
-  assert.equal(bundle.subarray(0, 4).toString("hex"), "c61fbc03", "Expected Hermes bytecode");
+  const bundle = join(dir, "index.bundle");
+  assert(verifyAsciiBundle(bundle) > 0, "Empty GPUI bundle");
+  createScript(readFileSync(bundle, "utf8"), { filename: "index.bundle" });
   assert(readdirSync(join(dir, "assets")).length > 0, "Missing GPUI assets");
 }
 
@@ -43,13 +48,16 @@ function stagePackage(dir, release, bundles, ghostty) {
   mkdirSync(dir);
   cpSync(join(release, "react-native-gpui-paseo-gpui.exe"), join(dir, `${app}.exe`));
   for (const dll of dlls) cpSync(join(release, dll), join(dir, dll));
-  cpSync(join(bundles, "paseo.hbc"), join(dir, "index.bundle"));
+  cpSync(join(bundles, "paseo.bundle"), join(dir, "index.bundle"));
   cpSync(join(bundles, "assets/assets"), join(dir, "assets"), { recursive: true });
   cpSync(join(root, "LICENSE"), join(dir, "LICENSE.txt"));
   cpSync(join(ghostty, "LICENSE"), join(dir, "LICENSE-Ghostty.txt"));
   cpSync(join(deps, "react-native/LICENSE"), join(dir, "LICENSE-React-Native.txt"));
   cpSync(join(deps, "@react-native-gpui/core/LICENSE"), join(dir, "LICENSE-React-Native-GPUI.txt"));
-  cpSync(join(deps, "@react-native-gpui/hermes/LICENSE"), join(dir, "LICENSE-Hermes-bridge.txt"));
+  cpSync(join(deps, "@react-native-gpui/v8/LICENSE"), join(dir, "LICENSE-V8-bridge.txt"));
+  for (const license of ["LICENSE-V8.txt", "LICENSE-Node.txt"]) {
+    cpSync(join(windowsV8Root, license), join(dir, license));
+  }
 }
 
 export async function packageWindows({ release, bundles, ghostty, output }) {

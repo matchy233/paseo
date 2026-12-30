@@ -30,7 +30,7 @@ jobs:
       CARGO_PROFILE_RELEASE_LTO: "off"
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
       RN_GPUI_PACKAGING: "1"
-      RN_GPUI_JS_ENGINE: hermes
+      RN_GPUI_JS_ENGINE: v8
       NODE_OPTIONS: --max-old-space-size=6144
       ONNXRUNTIME_NODE_INSTALL: skip
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
@@ -62,11 +62,8 @@ jobs:
       - name: Install app dependencies
         run: node scripts/npm-retry.mjs ci
       - run: npm run build:app-deps
-      - name: Install GPUI and Hermes
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          npm run gpui:install
-          node packages/app/gpui/node_modules/@react-native-gpui/hermes/scripts/fetch-binaries.mjs
+      - name: Install GPUI and the pinned V8 SDK
+        run: npm run gpui:install
       - name: Test Windows packaging and interface fonts
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
