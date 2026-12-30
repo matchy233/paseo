@@ -51,8 +51,8 @@
        }
 --- a/V8Runtime.cpp
 +++ b/V8Runtime.cpp
-@@ -1055,3 +1055,3 @@
-           stderr,
--          "[v8] code cache %s: %s (%zu bytes)\n",
-+          "[v8] code cache %ls: %s (%zu bytes)\n",
-           cacheFile->path().c_str(),
+@@ -1056,3 +1056,3 @@
+           "[v8] code cache %s: %s (%zu bytes)\n",
+-          cacheFile->path().c_str(),
++          reinterpret_cast<const char*>(cacheFile->path().u8string().c_str()),
+           !cache.exists  ? "none"
