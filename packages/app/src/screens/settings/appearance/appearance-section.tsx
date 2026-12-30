@@ -34,11 +34,11 @@ import { showsInterfaceFontFamilySetting } from "@/constants/presentation";
 import { settingsStyles } from "@/styles/settings";
 import { AppearancePreview } from "./appearance-preview";
 
-// Platform default stacks can be the bare native tokens ("normal"/"monospace");
+// Platform default stacks can be bare native tokens ("normal"/"monospace"/".SystemUIFont");
 // those read as a bug, so show a human label in the placeholder instead.
-const BARE_DEFAULT_STACKS: ReadonlySet<string> = new Set(["normal", "monospace"]);
+const BARE_DEFAULT_STACKS: ReadonlySet<string> = new Set(["normal", "monospace", ".SystemUIFont"]);
 
-function resolveDefaultStackPlaceholder(t: TFunction, stack: string): string {
+export function resolveDefaultStackPlaceholder(t: TFunction, stack: string): string {
   return BARE_DEFAULT_STACKS.has(stack) ? t("settings.appearance.fonts.systemDefault") : stack;
 }
 
