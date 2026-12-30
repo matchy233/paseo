@@ -2,15 +2,9 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { View, type PointerEvent as RNPointerEvent } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
 import { StyleSheet } from "react-native-unistyles";
-import { isWeb } from "@/constants/platform";
-import { usePointerCapabilities } from "@/hooks/pointer-capabilities";
 import { RESIZE_ACTIVATION_OFFSET, RESIZE_FAIL_OFFSET } from "./geometry";
 import { ResizeHandle } from "./handle";
-import {
-  resolveResizeHandleInteraction,
-  startResizeHandleDrag,
-  type ResizeHandleDrag,
-} from "./split-drag";
+import { startResizeHandleDrag, type ResizeHandleDrag } from "./split-drag";
 
 export interface SplitResizeHandleProps {
   testID?: string;
@@ -49,8 +43,6 @@ export function SplitResizeHandle({
   onPreviewResizeSplit,
   onResizeSplit,
 }: SplitResizeHandleProps) {
-  const { finePointer } = usePointerCapabilities();
-  const interaction = resolveResizeHandleInteraction({ finePointer, isWeb });
   const pointerStatesRef = useRef(new Map<number, PointerState>());
   const touchStateRef = useRef<PointerState | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -184,11 +176,8 @@ export function SplitResizeHandle({
   }, [direction, groupId, index, onPreviewResizeSplit, onResizeSplit, readContainerSize, sizes]);
 
   const drag = useMemo(
-    () =>
-      interaction === "web-pointer"
-        ? { onPointerDown: handlePointerDown }
-        : { gesture: touchGesture },
-    [handlePointerDown, interaction, touchGesture],
+    () => ({ gesture: touchGesture, onPointerDown: handlePointerDown }),
+    [handlePointerDown, touchGesture],
   );
 
   return (

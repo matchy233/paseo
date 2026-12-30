@@ -3,19 +3,19 @@ import { View, type PointerEvent as RNPointerEvent } from "react-native";
 import { GestureDetector, type GestureType } from "react-native-gesture-handler";
 import { StyleSheet } from "react-native-unistyles";
 import { isWeb } from "@/constants/platform";
-import { usePointerCapabilities } from "@/hooks/pointer-capabilities";
+import { usePrefersFinePointer } from "@/hooks/pointer-capabilities";
 import { DragCursor } from "./drag-cursor";
 import {
   resolvePointerHandleGeometry,
   resolveTouchHandleGeometry,
   type ResizeHandlePlacement,
 } from "./geometry";
-import { resolveResizeHandleCursor } from "./split-drag";
+import { resolveResizeHandleCursor, resolveResizeHandleInteraction } from "./split-drag";
 
-/** How a handle is dragged: a Gesture Handler pan, or a raw DOM pointer press. */
-export type ResizeDrag =
-  | { gesture: GestureType; onPointerDown?: never }
-  | { onPointerDown: (event: RNPointerEvent) => void; gesture?: never };
+export interface ResizeDrag {
+  gesture: GestureType;
+  onPointerDown?: (event: RNPointerEvent) => void;
+}
 
 export interface ResizeHandleProps {
   placement: ResizeHandlePlacement;
@@ -36,8 +36,13 @@ const HIGHLIGHT_DELAY_MS = 100;
  * changes opacity, so hovering never creates or removes a view.
  */
 export function ResizeHandle(props: ResizeHandleProps) {
-  const { finePointer } = usePointerCapabilities();
-  return finePointer ? <PointerHandle {...props} /> : <TouchHandle {...props} />;
+  const finePointer = usePrefersFinePointer();
+  const preferred = resolveResizeHandleInteraction({ finePointer, isWeb });
+  // Swapping the element or its GestureDetector would detach the gesture in progress.
+  const [interaction, setInteraction] = useState(preferred);
+  if (!props.pressed && interaction !== preferred) setInteraction(preferred);
+  if (interaction === "touch") return <TouchHandle {...props} />;
+  return <PointerHandle {...props} useDOM={interaction === "web-pointer"} />;
 }
 
 /** True once the pointer has rested on the handle, so crossing it does not flash the line. */
@@ -64,13 +69,15 @@ function useDelayedHover() {
 }
 
 function PointerHandle({
+  useDOM,
   placement,
   pressed,
   scrollbarOnEdge,
   testID,
   highlightTestID = testID && `${testID}-highlight`,
   drag,
-}: ResizeHandleProps) {
+}: ResizeHandleProps & { useDOM: boolean }) {
+  const onPointerDown = useDOM ? drag.onPointerDown : undefined;
   const { hovered, onPointerEnter, onPointerLeave } = useDelayedHover();
   const { offset, thickness } = resolvePointerHandleGeometry(placement, { scrollbarOnEdge });
   const axis = placement === "row-divider" ? "vertical" : "horizontal";
@@ -91,7 +98,7 @@ function PointerHandle({
       aria-orientation={axis === "horizontal" ? "vertical" : "horizontal"}
       collapsable={false}
       style={hitAreaStyle}
-      onPointerDown={drag.onPointerDown}
+      onPointerDown={onPointerDown}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
     >
@@ -109,7 +116,7 @@ function PointerHandle({
 
   return (
     <>
-      {drag.gesture ? <GestureDetector gesture={drag.gesture}>{strip}</GestureDetector> : strip}
+      {onPointerDown ? strip : <GestureDetector gesture={drag.gesture}>{strip}</GestureDetector>}
       <DragCursor dragging={pressed} cursor={cursor} />
     </>
   );
@@ -139,7 +146,6 @@ function TouchHandle({ placement, pressed, testID, drag }: ResizeHandleProps) {
       aria-orientation={isRow ? "horizontal" : "vertical"}
       collapsable={false}
       style={targetStyle}
-      onPointerDown={drag.onPointerDown}
     >
       <View pointerEvents="none" testID={testID && `${testID}-grip`} style={gripStyle} />
     </View>
@@ -147,7 +153,7 @@ function TouchHandle({ placement, pressed, testID, drag }: ResizeHandleProps) {
 
   return (
     <View pointerEvents="box-none" style={layerStyle}>
-      {drag.gesture ? <GestureDetector gesture={drag.gesture}>{target}</GestureDetector> : target}
+      <GestureDetector gesture={drag.gesture}>{target}</GestureDetector>
     </View>
   );
 }
