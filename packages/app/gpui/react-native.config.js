@@ -28,7 +28,6 @@ module.exports = {
     },
     ...(process.platform === "win32"
       ? {
-          "@react-native-gpui/hermes": { platforms: { desktop: null } },
           "@react-native-gpui/v8": {
             platforms: { desktop: { cmake: path.join(__dirname, "windows-v8") } },
           },

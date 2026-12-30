@@ -11,7 +11,8 @@ import { writeChecksums } from "../../../scripts/release-checksums.mjs";
 
 const root = resolve(import.meta.dirname, "../../..");
 const app = "Paseo-GPUI";
-const dlls = ["ghostty-vt.dll", "jsi.dll", "v8.dll"];
+// Worklets creates its own Hermes runtime even when V8 runs the app bundle.
+const dlls = ["ghostty-vt.dll", "hermesvm.dll", "jsi.dll", "v8.dll"];
 
 export function verifyWindowsBinary(name, bytes) {
   assert(bytes.length >= 64 && bytes.toString("ascii", 0, 2) === "MZ", `${name}: invalid PE`);
@@ -54,6 +55,7 @@ function stagePackage(dir, release, bundles, ghostty) {
   cpSync(join(ghostty, "LICENSE"), join(dir, "LICENSE-Ghostty.txt"));
   cpSync(join(deps, "react-native/LICENSE"), join(dir, "LICENSE-React-Native.txt"));
   cpSync(join(deps, "@react-native-gpui/core/LICENSE"), join(dir, "LICENSE-React-Native-GPUI.txt"));
+  cpSync(join(deps, "@react-native-gpui/hermes/LICENSE"), join(dir, "LICENSE-Hermes-bridge.txt"));
   cpSync(join(deps, "@react-native-gpui/v8/LICENSE"), join(dir, "LICENSE-V8-bridge.txt"));
   for (const license of ["LICENSE-V8.txt", "LICENSE-Node.txt"]) {
     cpSync(join(windowsV8Root, license), join(dir, license));

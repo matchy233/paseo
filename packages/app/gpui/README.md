@@ -50,6 +50,8 @@ with the x64 Visual C++ runtime installed. Keep the assets and DLLs next to it.
 The Windows build downloads the x64 V8 SDK and checks its SHA-256 during `npm run gpui:install`.
 The SDK supplies the headers, import library, and `v8.dll`. The build uses the V8 bridge
 from the pinned GPUI package and adapts its disk cache to Windows file APIs.
+Keep `hermesvm.dll` in the ZIP. React Native Worklets uses it for gestures and animations
+while V8 runs the app bundle.
 
 Windows stores the replica under `%LOCALAPPDATA%\paseo-gpui`. Without `TZ`, Windows falls back to UTC.
 

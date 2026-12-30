@@ -62,8 +62,11 @@ jobs:
       - name: Install app dependencies
         run: node scripts/npm-retry.mjs ci
       - run: npm run build:app-deps
-      - name: Install GPUI and the pinned V8 SDK
-        run: npm run gpui:install
+      - name: Install GPUI, the V8 SDK and the Worklets runtime
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm run gpui:install
+          node packages/app/gpui/node_modules/@react-native-gpui/hermes/scripts/fetch-binaries.mjs
       - name: Test Windows packaging and interface fonts
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
