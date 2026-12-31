@@ -3,9 +3,23 @@ find_package(Git REQUIRED)
 set(engine "${CMAKE_CURRENT_LIST_DIR}/../node_modules/@react-native-gpui/v8/desktop")
 file(TO_CMAKE_PATH "$ENV{RN_GPUI_V8_ROOT}" sdk)
 
+# The pinned engine CMakeLists is the source of truth for the V8 host files.
+file(READ "${engine}/CMakeLists.txt" engine_cmake)
+if(NOT engine_cmake MATCHES "PROPERTY RN_GPUI_JS_ENGINE_SOURCES[ \t\r\n]+((\"[^\"]+\"[ \t\r\n]*)+)\\)")
+  message(FATAL_ERROR "Pinned V8 engine CMakeLists.txt has no RN_GPUI_JS_ENGINE_SOURCES list")
+endif()
+string(REGEX MATCHALL "[A-Za-z0-9_]+\\.cpp" engine_sources "${CMAKE_MATCH_1}")
+if(NOT engine_sources)
+  message(FATAL_ERROR "Pinned V8 engine source list is empty")
+endif()
+
 # Keep the cache format and scheduling in the pinned engine. Only the build copy uses Windows file APIs.
-foreach(source V8CodeCache.cpp V8Runtime.cpp GpuiV8Engine.cpp)
-  configure_file("${engine}/${source}" "${source}" @ONLY NEWLINE_STYLE UNIX)
+file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/code-cache.patch" patch_headers REGEX "^--- a/")
+set(patched_sources)
+foreach(header IN LISTS patch_headers)
+  string(REGEX REPLACE "^--- a/" "" patched "${header}")
+  list(APPEND patched_sources "${patched}")
+  configure_file("${engine}/${patched}" "${patched}" @ONLY NEWLINE_STYLE UNIX)
 endforeach()
 configure_file(code-cache.patch code-cache.patch @ONLY NEWLINE_STYLE UNIX)
 execute_process(
@@ -23,12 +37,18 @@ set_target_properties(paseo_windows_v8 PROPERTIES
   IMPORTED_LOCATION "${sdk}/v8.dll"
   INTERFACE_INCLUDE_DIRECTORIES "${sdk}/include")
 
-set_property(GLOBAL APPEND PROPERTY RN_GPUI_JS_ENGINE_SOURCES
-  "${CMAKE_CURRENT_BINARY_DIR}/GpuiV8Engine.cpp"
-  "${CMAKE_CURRENT_BINARY_DIR}/V8CodeCache.cpp"
-  "${engine}/V8InspectorHost.cpp"
-  "${CMAKE_CURRENT_BINARY_DIR}/V8Runtime.cpp"
-  "${engine}/V8RuntimeTargetDelegate.cpp")
+set(windows_v8_sources)
+foreach(source IN LISTS engine_sources)
+  if(NOT EXISTS "${engine}/${source}")
+    message(FATAL_ERROR "Pinned V8 engine is missing ${source}")
+  endif()
+  if(source IN_LIST patched_sources)
+    list(APPEND windows_v8_sources "${CMAKE_CURRENT_BINARY_DIR}/${source}")
+  else()
+    list(APPEND windows_v8_sources "${engine}/${source}")
+  endif()
+endforeach()
+set_property(GLOBAL APPEND PROPERTY RN_GPUI_JS_ENGINE_SOURCES ${windows_v8_sources})
 set_property(GLOBAL APPEND PROPERTY RN_GPUI_JS_ENGINE_INCLUDE_DIRS "${sdk}/include" "${engine}")
 set_property(GLOBAL APPEND PROPERTY RN_GPUI_JS_ENGINE_DEFINITIONS
   V8_COMPRESS_POINTERS V8_COMPRESS_POINTERS_IN_MULTIPLE_CAGES
