@@ -1,4 +1,6 @@
 import { Modal } from "@/components/ui/modal";
+import { useOverlayRegistration } from "@/keyboard";
+import { useGlobalOverlayLayer } from "@/lib/overlay-root";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Pressable,
@@ -179,9 +181,22 @@ function MermaidDiagramViewer({
     [rendered],
   );
 
+  const modalLayer = useGlobalOverlayLayer("modal", true);
+  const overlay = useOverlayRegistration({
+    active: true,
+    keys: ["Escape"],
+    layer: modalLayer,
+    onKeyDown(event) {
+      if (event.key !== "Escape") return false;
+      event.preventDefault();
+      onClose();
+      return true;
+    },
+  });
+
   return (
     <Modal transparent animationType="fade" statusBarTranslucent visible onRequestClose={onClose}>
-      <View style={viewerStyles.backdrop}>
+      <View ref={overlay.ref} style={viewerStyles.backdrop}>
         <View style={viewerStyles.webView}>
           <MermaidWebView
             request={request}
