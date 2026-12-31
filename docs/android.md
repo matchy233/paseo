@@ -34,13 +34,13 @@ Nightly mobile builds (`X.Y.Z-nightly.YYYYMMDD.N`, with `1 <= N <= 99`) use `get
 
 ## Prerequisites (local dev)
 
-Local Android builds run on macOS (or Linux) and need the Android toolchain, pinned in `.tool-versions` (`java 21`, `android-sdk 21.0`) and wired up by `.mise.toml` (which derives `ANDROID_HOME` and the command-line tool paths from the `android-sdk` entry). With [mise](https://mise.jdx.dev):
+For local Android builds on macOS or Linux, [activate mise](https://mise.jdx.dev/getting-started.html#activate-mise) in your shell and run this from the repo root:
 
 ```bash
 mise install        # java 21 + android-sdk 21.0 command-line tools
 ```
 
-> **Pin a real `android-sdk` version, not `latest`.** The mise `android-sdk` plugin's `latest` resolved to the ancient `1.0` bundle, whose `sdkmanager` (3.6.0) predates the `emulator` package and fails with `Failed to find package emulator`. `21.0` ships a current `sdkmanager`. If you bump it, update only the version in `.tool-versions`; `.mise.toml` derives its paths from that tool entry.
+The [Android SDK plugin](https://github.com/jdx/vfox-android-sdk) sets `ANDROID_HOME` from the SDK installation and adds the command-line tools to `PATH`. Keep the SDK version in `.tool-versions`. Using `latest` has selected the old `1.0` bundle, whose `sdkmanager` cannot install the emulator.
 
 `mise install` only lays down the command-line tools. Install the rest and create an emulator. On Apple Silicon:
 
@@ -49,7 +49,7 @@ sdkmanager --licenses
 sdkmanager "platform-tools" "emulator" "platforms;android-35" "build-tools;35.0.0" \
            "system-images;android-35;google_apis;arm64-v8a"
 avdmanager create avd -n paseo -k "system-images;android-35;google_apis;arm64-v8a" -d pixel_7
-emulator @paseo     # start it; leave running
+"$ANDROID_HOME/emulator/emulator" @paseo     # start it; leave running
 ```
 
 On an Intel Mac, use the `x86_64` system image:
@@ -59,10 +59,10 @@ sdkmanager --licenses
 sdkmanager "platform-tools" "emulator" "platforms;android-35" "build-tools;35.0.0" \
            "system-images;android-35;google_apis;x86_64"
 avdmanager create avd -n paseo -k "system-images;android-35;google_apis;x86_64" -d pixel_7
-emulator @paseo     # start it; leave running
+"$ANDROID_HOME/emulator/emulator" @paseo     # start it; leave running
 ```
 
-Gradle auto-fetches the platform/build-tools it needs once licenses are accepted, so adjust `android-35` only if it asks for a different level.
+Open a new shell in the repo after installation so mise picks up `adb` and `emulator` on `PATH`. Gradle auto-fetches the platform/build-tools it needs once licenses are accepted, so adjust `android-35` only if it asks for a different level.
 
 ## Local build + install
 
