@@ -1,15 +1,20 @@
 import { useCallback, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import type { PluginListItem } from "@getpaseo/protocol/messages";
+import type { PluginListing } from "@getpaseo/protocol/plugin-registry";
 import { preloadMarkdownParser } from "@/components/markdown/parser-ready";
 import { usePluginList } from "@/plugins/plugin-list";
 import { fetchQueryOptions, useFetchQuery } from "@/data/query";
 import { useHostFeature } from "@/runtime/host-features";
 import { useHostRuntimeClient, useHostRuntimeIsConnected } from "@/runtime/host-runtime";
+import { bytesToBase64 } from "@/utils/bytes-to-base64";
 import { pluginUpdatesQueryKey } from "./operations";
 
 // The directory changes when a maintainer publishes, not while someone browses. These queries
 // refetch on mount only once stale, so opening a plugin's page does not fetch them again.
 const DIRECTORY_STALE_MS = 10 * 60_000;
+const PLUGIN_ICON_STALE_MS = 60_000;
+const MAX_PLUGIN_ICON_BYTES = 1024 * 1024;
 
 function useHostReady(serverId: string) {
   const client = useHostRuntimeClient(serverId);
@@ -91,6 +96,41 @@ export function usePrefetchPluginListing(serverId: string) {
     },
     [client, queryClient, ready, serverId, supported],
   );
+}
+
+/** The listing's icon, or the PNG an installed plugin ships when no listing supplies one. */
+export function usePluginIcon({
+  serverId,
+  plugin,
+  listing,
+}: {
+  serverId: string;
+  plugin?: PluginListItem;
+  listing?: PluginListing;
+}): string | undefined {
+  const { client, ready } = useHostReady(serverId);
+  const directory = plugin?.path;
+  const icon = plugin?.icon;
+  const packaged = useFetchQuery({
+    queryKey: [
+      "plugin-icon",
+      serverId,
+      directory,
+      icon,
+      plugin?.installation?.currentRevision,
+    ] as const,
+    queryFn: async () => {
+      if (!client || !directory || !icon) throw new Error("Plugin host is offline");
+      const file = await client.readFile(directory, icon, undefined, MAX_PLUGIN_ICON_BYTES);
+      return `data:${file.mime};base64,${bytesToBase64(file.bytes)}`;
+    },
+    enabled: ready && Boolean(directory && icon) && !listing?.icon,
+    dataShape: "value",
+    staleTimeMs: PLUGIN_ICON_STALE_MS,
+    refetchOnMount: true,
+    retry: false,
+  });
+  return listing?.icon ?? packaged.data;
 }
 
 /** Installed plugins with a newer reviewed version, by plugin ID. */

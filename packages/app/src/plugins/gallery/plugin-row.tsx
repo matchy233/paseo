@@ -1,5 +1,5 @@
 import ChevronRight from "lucide-react-native/icons/chevron-right";
-import { useCallback, useMemo, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Image, Text, View, type PressableStateCallbackType } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { createCardRowGeometry } from "@/components/ui/control-geometry";
@@ -10,7 +10,7 @@ import { ICON_SIZE } from "@/styles/theme";
 const ThemedChevron = withUnistyles(ChevronRight);
 type HoverState = PressableStateCallbackType & { hovered?: boolean };
 
-/** A plugin's icon, or its initial on a neutral tile when it has none. */
+/** A plugin's icon, or its initial on a neutral tile when it has none that loads. */
 export function PluginTile({
   name,
   icon,
@@ -22,7 +22,13 @@ export function PluginTile({
 }) {
   const tileStyle = useMemo(() => [styles.tile, size === "lg" && styles.tileLarge], [size]);
   const source = useMemo(() => (icon ? { uri: icon } : null), [icon]);
-  if (source) return <Image source={source} style={tileStyle} accessibilityIgnoresInvertColors />;
+  const [failedIcon, setFailedIcon] = useState<string>();
+  const onError = useCallback(() => setFailedIcon(icon), [icon]);
+  if (source && icon !== failedIcon) {
+    return (
+      <Image source={source} style={tileStyle} onError={onError} accessibilityIgnoresInvertColors />
+    );
+  }
   return (
     <View style={tileStyle}>
       <Text style={size === "lg" ? styles.initialLarge : styles.initial}>

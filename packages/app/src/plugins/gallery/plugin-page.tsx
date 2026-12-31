@@ -68,6 +68,7 @@ import { PluginsOffAlert } from "./plugins-off-alert";
 import {
   useLivePluginList,
   usePluginDirectory,
+  usePluginIcon,
   usePluginListing,
   usePluginUpdates,
 } from "./queries";
@@ -252,6 +253,7 @@ function MediaStrip({ urls }: { urls: string[] }) {
 
 interface PluginPageModel {
   name: string;
+  icon?: string;
   description?: string;
   authorName?: string;
   authorAvatar?: string;
@@ -281,8 +283,10 @@ function usePluginPageModel({
   const evaluationError = usePluginEvaluationError(serverId, pluginId);
   const pluginOperation = usePluginOperation(serverId, pluginId);
   const updates = usePluginUpdates(serverId);
+  const icon = usePluginIcon({ serverId, plugin, listing });
   const text = listing ? listingText(listing, i18n.language) : undefined;
   return {
+    icon,
     name: plugin ? pluginDisplayName(plugin) : (text?.name ?? subjectId(subject)),
     description: text?.description ?? plugin?.description,
     authorName: listing ? listingAuthor(listing) : undefined,
@@ -366,18 +370,16 @@ function HeaderActionRow({
 }
 
 function PluginIdentityHeader({
-  listing,
   plugin,
   model,
 }: {
-  listing: PluginListing;
   plugin?: PluginListItem;
   model: PluginPageModel;
 }) {
   const { t } = useTranslation();
   return (
     <View style={styles.identityHeader}>
-      <PluginTile name={model.name} icon={listing.icon} size="lg" />
+      <PluginTile name={model.name} icon={model.icon} size="lg" />
       <View style={styles.identity}>
         <View style={styles.nameRow}>
           <Text style={styles.name} numberOfLines={2} testID="plugin-page-name">
@@ -569,8 +571,8 @@ function UnlistedPluginView({
           <SettingsBackLink label={t("settings.plugins.screens.backToPlugins")} onPress={onBack} />
         </View>
       )}
-      <View style={styles.localHeader}>
-        <PluginTile name={model.name} size="lg" />
+      <View style={styles.localHeader} testID="plugin-page-header">
+        <PluginTile name={model.name} icon={model.icon} size="lg" />
         <View style={styles.identity}>
           <View style={styles.nameRow}>
             <Text style={styles.name} numberOfLines={1} testID="plugin-page-name">
@@ -722,7 +724,7 @@ function ListedPluginLayout({
     <>
       <View style={styles.heroHeader}>
         <View style={styles.heroIdentity}>
-          <PluginIdentityHeader listing={listing} plugin={plugin} model={model} />
+          <PluginIdentityHeader plugin={plugin} model={model} />
         </View>
         <HeaderActionRow
           serverId={serverId}

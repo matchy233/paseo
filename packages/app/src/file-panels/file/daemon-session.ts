@@ -19,6 +19,7 @@ import {
   defaultWorkspaceFileCache,
   type WorkspaceFileCache,
 } from "@/attachments/workspace-file-cache";
+import { bytesToBase64 } from "@/utils/bytes-to-base64";
 import type { FileKind, FileObservation, FileSession } from "./handle";
 
 export interface DaemonFileFeatures {
@@ -305,12 +306,4 @@ function statFromRead(file: FileReadResult): Extract<FileObservation, { status: 
     kind: file.kind,
     mimeType: file.mime,
   };
-}
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = "";
-  for (let index = 0; index < bytes.length; index += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
-  }
-  return btoa(binary);
 }

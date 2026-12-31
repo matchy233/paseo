@@ -8,7 +8,7 @@ import path from "node:path";
 interface FixturePackage {
   name: string;
   version: string;
-  files: Record<string, string>;
+  files: Record<string, string | Uint8Array>;
   dependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>;
   scripts?: Record<string, string>;
@@ -126,13 +126,21 @@ export async function startNpmRegistry(packages: FixturePackage[]) {
   };
 }
 
+/** A 1x1 PNG. */
+export const PLUGIN_ICON_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+
 export function npmPluginPackages() {
   const files = {
     "paseo-plugin.json": JSON.stringify({
       id: "npm-review",
       description: "Installed from the npm fixture registry",
+      icon: "assets/icon.png",
       requirements: { paseo: ">=0.4.0" },
     }),
+    "assets/icon.png": PLUGIN_ICON_PNG,
     "index.server.ts": `import value from "paseo-fixture-dependency";
 export default function contribute() {
   if (value !== "dependency loaded") throw new Error("Dependency did not resolve");

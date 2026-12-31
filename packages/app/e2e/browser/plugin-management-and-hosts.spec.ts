@@ -8,6 +8,7 @@ import type { Locator } from "@playwright/test";
 import { buildNewWorkspaceRoute } from "@/utils/host-routes";
 import {
   npmPluginPackages,
+  PLUGIN_ICON_PNG,
   startNpmRegistry,
 } from "../../../../scripts/test-support/npm-registry.mjs";
 import overviewCorpus from "../../../protocol/tests/fixtures/plugin-overview.json";
@@ -465,6 +466,31 @@ async function createGatedBuildRepository(
   execFileSync("git", ["add", "-A"], { cwd: repository, stdio: "ignore" });
   execFileSync("git", ["commit", "-m", "initial"], { cwd: repository, stdio: "ignore" });
   return repository;
+}
+
+/** Declares a packaged icon in the plugin's manifest; `contents` is omitted for a missing file. */
+async function declarePluginIcon(directory: string, contents?: string | Uint8Array): Promise<void> {
+  const manifestPath = path.join(directory, "paseo-plugin.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  await writeFile(manifestPath, JSON.stringify({ ...manifest, icon: "assets/icon.png" }));
+  if (contents === undefined) return;
+  await mkdir(path.join(directory, "assets"));
+  await writeFile(path.join(directory, "assets", "icon.png"), contents);
+}
+
+async function expectPluginIcon(surface: Locator): Promise<void> {
+  await expect
+    .poll(() =>
+      surface
+        .locator("img")
+        .evaluateAll((images) => images.map((image) => (image as HTMLImageElement).naturalWidth)),
+    )
+    .toEqual([1]);
+}
+
+async function expectPluginInitial(surface: Locator, initial: string): Promise<void> {
+  await expect(surface.getByText(initial, { exact: true })).toBeVisible();
+  await expect(surface.locator("img")).toHaveCount(0);
 }
 
 async function installFailedPlugin(
@@ -1002,6 +1028,50 @@ for (const viewport of [
     },
   );
 }
+
+managementTest(
+  "shows the icon packaged with plugins installed outside the directory",
+  async ({ page, pluginEnvironment }) => {
+    managementTest.setTimeout(120_000);
+    const { client, directory: root } = pluginEnvironment;
+    const local = await createDirectoryPlugin(root, "local-icon", undefined, "Local");
+    await declarePluginIcon(local, PLUGIN_ICON_PNG);
+    const missing = await createDirectoryPlugin(root, "missing-icon", undefined, "Missing");
+    await declarePluginIcon(missing);
+    const broken = await createDirectoryPlugin(root, "broken-icon", undefined, "Broken");
+    await declarePluginIcon(broken, "not a PNG");
+    const repository = await createGitPluginRepository(root);
+    await declarePluginIcon(repository, PLUGIN_ICON_PNG);
+    commitAll(repository, "Add icon");
+    await client.patchDaemonConfig({ pluginsEnabled: true });
+    for (const source of [
+      local,
+      missing,
+      broken,
+      pathToFileURL(repository).href,
+      "npm:@paseo-fixture/review@^2.0.0",
+    ]) {
+      await client.installPluginSource({ source });
+    }
+
+    await gotoAppShell(page);
+    await approveClientPluginsInUi(page, [
+      "local-icon",
+      "missing-icon",
+      "broken-icon",
+      "git-e2e-plugin",
+    ]);
+    await openPluginSettings(page);
+    await expectPluginIcon(pluginRow(page, "local-icon"));
+    await expectPluginIcon(pluginRow(page, "git-e2e-plugin"));
+    await expectPluginIcon(pluginRow(page, "npm-review"));
+    await expectPluginInitial(pluginRow(page, "missing-icon"), "M");
+    await expectPluginInitial(pluginRow(page, "broken-icon"), "B");
+
+    await openPluginPage(page, "npm-review");
+    await expectPluginIcon(page.getByTestId("plugin-page-header"));
+  },
+);
 
 managementTest(
   "renders installed-plugin descriptions as plain text",

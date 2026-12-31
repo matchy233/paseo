@@ -20,7 +20,7 @@ import { usePluginActions } from "./actions";
 import { listingAuthor, listingAuthorAvatar, installedListingId, listingText } from "./listing";
 import { updatePlugins, usePluginOperation } from "./operations";
 import { PluginRow } from "./plugin-row";
-import { usePluginUpdates, usePrefetchPluginListing } from "./queries";
+import { usePluginIcon, usePluginUpdates, usePrefetchPluginListing } from "./queries";
 import { buildPluginPageRoute } from "./routes";
 
 function shortRevision(revision: string | undefined): string | undefined {
@@ -113,6 +113,7 @@ function UpdateRow({
   const operation = usePluginOperation(serverId, plugin.id);
   const running = operation?.status === "running";
   const name = pluginDisplayName(plugin);
+  const icon = usePluginIcon({ serverId, plugin, listing });
   const target =
     preview.target?.kind === "npm" ? preview.target.version : preview.target?.commit.slice(0, 7);
   const current = shortRevision(preview.current?.currentRevision);
@@ -131,7 +132,7 @@ function UpdateRow({
   return (
     <PluginRow
       name={name}
-      icon={listing?.icon}
+      icon={icon}
       description={installedPluginDescription(plugin, listing, i18n.language)}
       meta={current && target ? `${current} → ${target}` : target}
       error={operation?.status === "failed" ? operation.error : undefined}
@@ -164,6 +165,7 @@ function InstalledRow({
 }) {
   const { t, i18n } = useTranslation();
   const name = pluginDisplayName(plugin);
+  const icon = usePluginIcon({ serverId, plugin, listing });
   const error = usePluginEvaluationError(serverId, plugin.id) ?? plugin.error;
   const failed = error !== undefined || plugin.status === "failed";
   const clientDecision = usePluginExecutionDecision(serverId, plugin.id);
@@ -213,7 +215,7 @@ function InstalledRow({
   return (
     <PluginRow
       name={name}
-      icon={listing?.icon}
+      icon={icon}
       badge={badge}
       description={installedPluginDescription(plugin, listing, i18n.language)}
       meta={installedMeta(plugin, listing)}
