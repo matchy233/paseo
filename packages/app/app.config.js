@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const pkg = require("./package.json");
+const withAndroidAdvanceTextWidth = require("./plugins/with-android-advance-text-width");
 const withAndroidAsyncStorageSize = require("./plugins/with-android-async-storage-size");
 const withAndroidDisableViewPreallocation = require("./plugins/with-android-disable-view-preallocation");
 const withAndroidIgnoreBoldText = require("./plugins/with-android-ignore-bold-text");
@@ -220,6 +221,7 @@ module.exports = ({ config } = {}) => {
       ],
       withAndroidSplashWindowBackground,
       withAndroidTransparentNavigationBar,
+      withAndroidAdvanceTextWidth,
       ...buildProfile.notificationPlugins,
       "expo-audio",
       [

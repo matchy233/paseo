@@ -88,6 +88,13 @@ describe("Android app config", () => {
     expect(appTheme["android:windowBackground"]).toBe("@color/splashscreen_background");
   }, 30_000);
 
+  // React Native measures text by advance width, but an Android 15+ TextView wraps by glyph
+  // bounds, so a shrink-wrapped bubble can lose its last word below the bubble edge (#10152).
+  it("lays out text views at the advance width React Native measured", async () => {
+    const appTheme = await resolveAndroidAppThemeItems();
+    expect(appTheme["android:useBoundsForWidth"]).toBe("false");
+  }, 30_000);
+
   it.each([
     ["Google Play", "0"],
     ["F-Droid", "1"],
