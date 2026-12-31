@@ -26,6 +26,7 @@ set_target_properties(paseo_windows_v8 PROPERTIES
 set_property(GLOBAL APPEND PROPERTY RN_GPUI_JS_ENGINE_SOURCES
   "${CMAKE_CURRENT_BINARY_DIR}/GpuiV8Engine.cpp"
   "${CMAKE_CURRENT_BINARY_DIR}/V8CodeCache.cpp"
+  "${engine}/V8InspectorHost.cpp"
   "${CMAKE_CURRENT_BINARY_DIR}/V8Runtime.cpp"
   "${engine}/V8RuntimeTargetDelegate.cpp")
 set_property(GLOBAL APPEND PROPERTY RN_GPUI_JS_ENGINE_INCLUDE_DIRS "${sdk}/include" "${engine}")
