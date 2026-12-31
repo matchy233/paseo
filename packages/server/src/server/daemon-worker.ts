@@ -7,6 +7,7 @@ import { resolvePaseoHome } from "./paseo-home.js";
 import { createRootLogger } from "./logger.js";
 import type { DaemonLifecycleIntent } from "./bootstrap.js";
 import { getProcessDiagnostics } from "./process-diagnostics.js";
+import { runDaemonWorkerShutdown } from "./daemon-worker-shutdown.js";
 
 process.title = "Paseo Daemon";
 
@@ -173,31 +174,27 @@ async function main() {
         `${signal} received, shutting down gracefully...`,
       );
 
-      shutdownPromise = (async () => {
-        const forceExit = setTimeout(() => {
+      shutdownPromise = runDaemonWorkerShutdown({
+        daemon,
+        keepTerminals,
+        successExitCode: options?.successExitCode,
+        onTimeout: () => {
           logger.warn(
             { signal, reason, ...getProcessDiagnostics() },
             "Forcing shutdown - HTTP server didn't close in time",
           );
           process.exit(1);
-        }, 10000);
-
-        try {
-          if (!daemon) {
-            logger.error("Shutdown requested before daemon initialization completed");
-            clearTimeout(forceExit);
-            return 1;
-          }
-          await daemon.stop({ keepTerminals });
-          clearTimeout(forceExit);
+        },
+        onMissingDaemon: () => {
+          logger.error("Shutdown requested before daemon initialization completed");
+        },
+        onClosed: () => {
           logger.info("Server closed");
-          return options?.successExitCode ?? 0;
-        } catch (err) {
-          clearTimeout(forceExit);
+        },
+        onError: (err) => {
           logger.error({ err }, "Shutdown failed");
-          return 1;
-        }
-      })();
+        },
+      });
     } else {
       logger.info(
         { signal, reason, ...getProcessDiagnostics() },

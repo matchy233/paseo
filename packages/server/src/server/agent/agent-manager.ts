@@ -175,6 +175,13 @@ import { withTimeout } from "../../utils/promise-timeout.js";
 import { buildSessionConfig, extractAttention } from "../persistence-hooks.js";
 
 const RELOAD_SESSION_CLOSE_TIMEOUT_MS = 3_000;
+
+function resolveSessionCloseTimeoutMs(
+  session: Pick<AgentSession, "closeTimeoutMs">,
+  defaultTimeoutMs: number,
+): number {
+  return Math.max(defaultTimeoutMs, session.closeTimeoutMs ?? defaultTimeoutMs);
+}
 const INTERRUPT_SESSION_TIMEOUT_MS = 30_000;
 const FORCE_INTERRUPT_MIN_ELAPSED_MS = 2_000;
 const FORCE_INTERRUPT_RESCUE_TIMEOUT_MS = 10_000;
@@ -1362,7 +1369,10 @@ export class AgentManager {
   private onAgentArchived?: AgentArchivedCallback;
   private onWorkspaceStateMayHaveChanged?: (params: { cwd: string }) => void;
   private logger: Logger;
-  private readonly rescueTimeouts: Required<AgentManagerRescueTimeouts>;
+  private readonly rescueTimeouts: {
+    reloadSessionCloseMs?: number;
+    interruptSessionMs: number;
+  };
   private readonly beforeSteerUnavailableFallback?: AgentManagerOptions["beforeSteerUnavailableFallback"];
   private readonly resolveWorkspaceProjectResourceApproval:
     | AgentManagerOptions["resolveWorkspaceProjectResourceApproval"]
@@ -1386,8 +1396,7 @@ export class AgentManager {
     this.appendSystemPrompt = options.appendSystemPrompt ?? "";
     this.logger = options.logger.child({ module: "agent", component: "agent-manager" });
     this.rescueTimeouts = {
-      reloadSessionCloseMs:
-        options.rescueTimeouts?.reloadSessionCloseMs ?? RELOAD_SESSION_CLOSE_TIMEOUT_MS,
+      reloadSessionCloseMs: options.rescueTimeouts?.reloadSessionCloseMs,
       interruptSessionMs:
         options.rescueTimeouts?.interruptSessionMs ?? INTERRUPT_SESSION_TIMEOUT_MS,
     };
@@ -3462,7 +3471,9 @@ export class AgentManager {
     }
     const result = await this.waitWithTimeout({
       operation,
-      timeoutMs: this.rescueTimeouts.reloadSessionCloseMs,
+      timeoutMs:
+        this.rescueTimeouts.reloadSessionCloseMs ??
+        resolveSessionCloseTimeoutMs(session, RELOAD_SESSION_CLOSE_TIMEOUT_MS),
       onLateError: (error) => {
         this.logger.warn(
           { err: error, agentId },
@@ -3601,6 +3612,11 @@ export class AgentManager {
       !this.sessionEventTails.has(agent.id) &&
       !this.runningProviderSubagents.has(agent.id)
     );
+  }
+
+  getAgentCloseTimeoutMs(agentId: string, defaultTimeoutMs: number): number {
+    const session = this.agents.get(agentId)?.session;
+    return session ? resolveSessionCloseTimeoutMs(session, defaultTimeoutMs) : defaultTimeoutMs;
   }
 
   closeAgent(agentId: string): Promise<void> {

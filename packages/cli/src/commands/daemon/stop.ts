@@ -3,7 +3,11 @@ import {
   requireTerminalKeepCapability,
   type DaemonClientCore as DaemonClient,
 } from "@getpaseo/client/internal/daemon-client-core";
-import { stopDaemonInstance, type DaemonInstance } from "@getpaseo/server/daemon-control";
+import {
+  DEFAULT_DAEMON_STOP_TIMEOUT_MS,
+  stopDaemonInstance,
+  type DaemonInstance,
+} from "@getpaseo/server/daemon-control";
 import { connectToDaemon, type ConnectOptions } from "../../utils/client.js";
 import { withOutput, type CommandOptions } from "../../output/index.js";
 import { addJsonAndDaemonHostOptions } from "../../utils/command-options.js";
@@ -12,7 +16,10 @@ import { parseTimeoutMs } from "./local-daemon.js";
 
 export function daemonStopCommand(): Command {
   return addJsonAndDaemonHostOptions(new Command("stop").description("Stop the selected daemon"))
-    .option("--timeout <seconds>", "Graceful exit deadline (default: 15)")
+    .option(
+      "--timeout <seconds>",
+      `Graceful exit deadline (default: ${DEFAULT_DAEMON_STOP_TIMEOUT_MS / 1_000})`,
+    )
     .option("--force", "Permit forced local process cleanup")
     .option(
       "--keep-terminals",
@@ -40,7 +47,7 @@ export function createStopCommandRunner(deps: StopCommandDeps) {
 
 async function runStop(options: CommandOptions, deps: StopCommandDeps) {
   const target = options.daemonTarget;
-  const timeoutMs = parseTimeoutMs(options.timeout, 15_000);
+  const timeoutMs = parseTimeoutMs(options.timeout, DEFAULT_DAEMON_STOP_TIMEOUT_MS);
   const deadline = Date.now() + timeoutMs;
   const remaining = () => Math.max(1, deadline - Date.now());
   const keepTerminals = options.keepTerminals === true;

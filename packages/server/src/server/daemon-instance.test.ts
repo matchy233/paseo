@@ -5,7 +5,13 @@ import { tmpdir, uptime } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { readDaemonInstance, stopDaemonInstance } from "./daemon-instance.js";
+import {
+  DAEMON_WORKER_SHUTDOWN_TIMEOUT_MS,
+  DEFAULT_DAEMON_STOP_TIMEOUT_MS,
+  readDaemonInstance,
+  stopDaemonInstance,
+} from "./daemon-instance.js";
+import { runDaemonWorkerShutdown } from "./daemon-worker-shutdown.js";
 import { acquirePidLock, getPidLockInfo, isLocked, type PidLockInfo } from "./pid-lock.js";
 
 // A process cannot have started before the machine booted, so a lock stamped
@@ -131,5 +137,117 @@ describe.runIf(process.platform === "linux")("daemon instance identity on Linux"
 
     expect(await readDaemonInstance(paseoHome)).toBeNull();
     expect(await isLocked(paseoHome)).toMatchObject({ locked: false });
+  });
+});
+
+describe("daemon worker shutdown timeout budget", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("allows a slow graceful stop beyond 10s to finish and persist closed state", async () => {
+    vi.useFakeTimers();
+    let persistedStatus = "running";
+    let timedOut = false;
+    let closedLogged = false;
+
+    const shutdown = runDaemonWorkerShutdown({
+      daemon: {
+        stop: async () => {
+          await new Promise<void>((resolve) => {
+            setTimeout(() => {
+              persistedStatus = "closed";
+              resolve();
+            }, 12_000);
+          });
+        },
+      },
+      keepTerminals: false,
+      onTimeout: () => {
+        timedOut = true;
+      },
+      onMissingDaemon: () => {},
+      onClosed: () => {
+        closedLogged = true;
+      },
+      onError: () => {},
+    });
+
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(timedOut).toBe(false);
+    expect(persistedStatus).toBe("running");
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await shutdown).toBe(0);
+    expect(timedOut).toBe(false);
+    expect(closedLogged).toBe(true);
+    expect(persistedStatus).toBe("closed");
+  });
+
+  test("triggers forced shutdown when daemon.stop hangs past the worker budget", async () => {
+    vi.useFakeTimers();
+    let timedOut = false;
+    let releaseStop!: () => void;
+    const stopFinished = new Promise<void>((resolve) => {
+      releaseStop = resolve;
+    });
+
+    const shutdown = runDaemonWorkerShutdown({
+      daemon: { stop: () => stopFinished },
+      keepTerminals: false,
+      onTimeout: () => {
+        timedOut = true;
+      },
+      onMissingDaemon: () => {},
+      onClosed: () => {},
+      onError: () => {},
+    });
+
+    await vi.advanceTimersByTimeAsync(DAEMON_WORKER_SHUTDOWN_TIMEOUT_MS - 1);
+    expect(timedOut).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(timedOut).toBe(true);
+    expect(DEFAULT_DAEMON_STOP_TIMEOUT_MS).toBeGreaterThan(DAEMON_WORKER_SHUTDOWN_TIMEOUT_MS);
+
+    releaseStop();
+    await shutdown;
+  });
+
+  test("returns exit code 1 when daemon is missing or stop rejects", async () => {
+    let missingCalled = false;
+    let errorCaught: unknown = null;
+
+    expect(
+      await runDaemonWorkerShutdown({
+        daemon: null,
+        keepTerminals: false,
+        onTimeout: () => {},
+        onMissingDaemon: () => {
+          missingCalled = true;
+        },
+        onClosed: () => {},
+        onError: () => {},
+      }),
+    ).toBe(1);
+    expect(missingCalled).toBe(true);
+
+    expect(
+      await runDaemonWorkerShutdown({
+        daemon: {
+          stop: async () => {
+            throw new Error("stop failed");
+          },
+        },
+        keepTerminals: false,
+        onTimeout: () => {},
+        onMissingDaemon: () => {},
+        onClosed: () => {},
+        onError: (err) => {
+          errorCaught = err;
+        },
+      }),
+    ).toBe(1);
+    expect(errorCaught).toBeInstanceOf(Error);
   });
 });

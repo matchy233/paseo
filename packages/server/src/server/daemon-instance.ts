@@ -116,6 +116,11 @@ async function requestInstanceStop(
   return { forced, usedLifecycleRpc };
 }
 
+// Exceeds bootstrap.stop(): agentMessages.close (5s) + Claude close (12s) + post-agent flush/DB close.
+export const DAEMON_WORKER_SHUTDOWN_TIMEOUT_MS = 25_000;
+// Exceeds DAEMON_WORKER_SHUTDOWN_TIMEOUT_MS (25s) and supervisor WORKER_TERMINATION_GRACE_MS (28s).
+export const DEFAULT_DAEMON_STOP_TIMEOUT_MS = 30_000;
+
 export async function stopDaemonInstance(
   home: string,
   options: {
@@ -133,7 +138,7 @@ export async function stopDaemonInstance(
   forced: boolean;
   usedLifecycleRpc: boolean;
 }> {
-  const { timeoutMs = 15_000, killTimeoutMs = 3_000 } = options;
+  const { timeoutMs = DEFAULT_DAEMON_STOP_TIMEOUT_MS, killTimeoutMs = 3_000 } = options;
   assertStopOptions(options);
   const deadline = Date.now() + timeoutMs;
   const instance = await getPidLockInfo(home);

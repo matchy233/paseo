@@ -279,7 +279,7 @@ describe("desktop stops and terminals", () => {
   });
 
   function stopHarness(runCliJson: (args: string[]) => Promise<unknown>) {
-    const stops: Array<{ keepTerminals: boolean | undefined }> = [];
+    const stops: Array<{ keepTerminals: boolean | undefined; timeoutMs: number | undefined }> = [];
     const logged: string[] = [];
     const instance = {
       pid: 4242,
@@ -292,10 +292,11 @@ describe("desktop stops and terminals", () => {
       _home: string,
       options: {
         keepTerminals?: boolean;
+        timeoutMs?: number;
         requestShutdown?: (ready: { listen: string }) => Promise<void>;
       },
     ) => {
-      stops.push({ keepTerminals: options.keepTerminals });
+      stops.push({ keepTerminals: options.keepTerminals, timeoutMs: options.timeoutMs });
       await options.requestShutdown?.({ listen: instance.listen });
       return { action: "stopped", pid: instance.pid, forced: false, usedLifecycleRpc: true };
     }) as unknown as NonNullable<Parameters<typeof stopCapturedDaemon>[0]["stopInstance"]>;
@@ -321,7 +322,7 @@ describe("desktop stops and terminals", () => {
 
     await stopCapturedDaemon({ ...harness.input, reason: "app_update", keepTerminals: true });
 
-    expect(harness.stops).toEqual([{ keepTerminals: true }]);
+    expect(harness.stops).toEqual([{ keepTerminals: true, timeoutMs: 30_000 }]);
     expect(calls).toEqual([
       ["daemon", "stop", "--host", "127.0.0.1:6799", "--keep-terminals", "--json"],
     ]);
@@ -342,7 +343,10 @@ describe("desktop stops and terminals", () => {
 
     await stopCapturedDaemon({ ...harness.input, reason: "app_update", keepTerminals: true });
 
-    expect(harness.stops).toEqual([{ keepTerminals: true }, { keepTerminals: false }]);
+    expect(harness.stops).toEqual([
+      { keepTerminals: true, timeoutMs: 30_000 },
+      { keepTerminals: false, timeoutMs: 30_000 },
+    ]);
     expect(calls[1]).toEqual(["daemon", "stop", "--host", "127.0.0.1:6799", "--json"]);
     expect(harness.logged).toContain(
       "daemon v0.11.0 cannot keep terminals; stopping it and closing them",
@@ -357,7 +361,7 @@ describe("desktop stops and terminals", () => {
     await expect(
       stopCapturedDaemon({ ...harness.input, reason: "app_update", keepTerminals: true }),
     ).rejects.toThrow("unreachable");
-    expect(harness.stops).toEqual([{ keepTerminals: true }]);
+    expect(harness.stops).toEqual([{ keepTerminals: true, timeoutMs: 30_000 }]);
   });
 
   it("scopes attachment writes and garbage collection by sender webContentsId", async () => {

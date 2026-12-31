@@ -5,11 +5,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
-async function runWorker(worker: string, publicationDelay = 0) {
+async function runWorker(worker: string, publicationDelay = 0, waitTimeoutMs = 5_000) {
   const home = await mkdtemp(path.join(tmpdir(), "paseo-readiness-"));
   const workerPath = path.join(home, "worker.mjs");
   const runnerPath = path.join(home, "runner.mjs");
   const eventsPath = path.join(home, "events.jsonl");
+  const markerPath = path.join(home, "closed.marker");
   const supervisor = new URL("./supervisor.ts", import.meta.url).href;
   await writeFile(workerPath, worker);
   await writeFile(
@@ -34,7 +35,7 @@ async function runWorker(worker: string, publicationDelay = 0) {
   );
   const child = spawn(process.execPath, ["--import", "tsx", runnerPath], {
     cwd: fileURLToPath(new URL("../../../", import.meta.url)),
-    env: { ...env, HOME: home, PASEO_HOME: home },
+    env: { ...env, HOME: home, PASEO_HOME: home, PASEO_TEST_CLOSED_MARKER: markerPath },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
@@ -49,7 +50,7 @@ async function runWorker(worker: string, publicationDelay = 0) {
       const timer = setTimeout(() => {
         child.kill("SIGKILL");
         reject(new Error(output));
-      }, 5_000);
+      }, waitTimeoutMs);
       child.once("error", reject);
       child.once("close", (exitCode) => {
         clearTimeout(timer);
@@ -57,9 +58,11 @@ async function runWorker(worker: string, publicationDelay = 0) {
       });
     });
     const events = await readFile(eventsPath, "utf8").catch(() => "");
+    const closedMarker = await readFile(markerPath, "utf8").catch(() => null);
     return {
       code,
       output,
+      closedMarker,
       events: events
         .trim()
         .split("\n")
@@ -120,3 +123,25 @@ test("requested shutdown before first readiness exits successfully", async () =>
   expect(result.code).toBe(0);
   expect(result.events).toEqual([null]);
 });
+
+test("graceful shutdown gives a worker more than 10s to finish closing agents and persist closed state", async () => {
+  const result = await runWorker(
+    `
+      import { writeFileSync } from "node:fs";
+      process.on("message", message => {
+        if (message.type !== "paseo:graceful-shutdown") return;
+        setTimeout(() => {
+          writeFileSync(process.env.PASEO_TEST_CLOSED_MARKER, "closed");
+          process.exit(0);
+        }, 10_500);
+      });
+      process.send({ type: "paseo:ready", listen: "test-endpoint", serverId: "srv_test" });
+      process.send({ type: "paseo:shutdown", reason: "test_slow_close", keepTerminals: false });
+    `,
+    0,
+    20_000,
+  );
+  expect(result.code).toBe(0);
+  expect(result.closedMarker).toBe("closed");
+  expect(result.output).not.toContain("forcing process tree kill");
+}, 25_000);

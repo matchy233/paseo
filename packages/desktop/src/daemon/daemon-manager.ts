@@ -6,6 +6,7 @@ import {
   resolvePaseoHome,
   startDaemonInstance,
   DaemonInstanceError,
+  DEFAULT_DAEMON_STOP_TIMEOUT_MS,
   stopDaemonInstance,
   readDaemonInstance,
   isSameDaemonInstance,
@@ -405,7 +406,7 @@ export async function stopCapturedDaemon(input: StopCapturedDaemonInput): Promis
   const stop = (keep: boolean) =>
     stopInstance(input.home, {
       instance: input.instance,
-      timeoutMs: 15_000,
+      timeoutMs: DEFAULT_DAEMON_STOP_TIMEOUT_MS,
       keepTerminals: keep,
       requestShutdown: async (ready) => {
         await runCliJson([

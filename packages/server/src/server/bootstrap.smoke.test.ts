@@ -1795,7 +1795,6 @@ test.each(["reject", "stall"] as const)(
       armed = true;
       await handle.daemon.stop();
       stopped = true;
-      // Windows taskkill is forceful on the first signal; POSIX escalates after SIGTERM.
       expect(child!.exitCode !== null || child!.signalCode !== null).toBe(true);
       expect((await handle.daemon.agentStorage.get(agent.id))?.lastStatus).toBe("closed");
       expect(handle.daemon.agentManager.getAgent(agent.id)).toBeNull();
@@ -1815,6 +1814,105 @@ test.each(["reject", "stall"] as const)(
   },
   30_000,
 );
+
+test("reload waits for Claude graceful close past the 3s default reload budget", async () => {
+  let firstChild: ChildProcess | undefined;
+  let ready!: () => void;
+  const processReady = new Promise<void>((resolve) => {
+    ready = resolve;
+  });
+  let queryCalls = 0;
+  const claude = new ClaudeAgentClient({
+    logger: pino({ level: "silent" }),
+    resolveBinary: async () => process.execPath,
+    queryFactory: ({ options }) => {
+      queryCalls += 1;
+      let child: ChildProcess | undefined;
+      if (queryCalls === 1) {
+        child = options.spawnClaudeCodeProcess!({
+          command: process.execPath,
+          args: [
+            "-e",
+            "const finish = () => setTimeout(() => process.exit(0), 3500); process.on('SIGTERM', finish); process.stdin.resume(); process.stdin.once('end', finish); console.log('ready');",
+          ],
+          cwd: process.cwd(),
+          env: process.env,
+          signal: new AbortController().signal,
+        }) as ChildProcess;
+        firstChild = child;
+        child.stdout!.once("data", ready);
+      }
+      let emitted = 0;
+      let closeStream!: () => void;
+      const streamClosed = new Promise<void>((resolve) => {
+        closeStream = resolve;
+      });
+      const events = [
+        {
+          type: "system",
+          subtype: "init",
+          session_id: "reload-grace-session",
+          permissionMode: "default",
+        },
+        {
+          type: "result",
+          subtype: "success",
+          session_id: "reload-grace-session",
+          result: "ok",
+        },
+      ];
+      return {
+        async next() {
+          if (emitted < events.length) {
+            return { done: false, value: events[emitted++] };
+          }
+          await streamClosed;
+          return { done: true, value: undefined };
+        },
+        interrupt: async () => {},
+        return: async () => ({ done: true, value: undefined }),
+        close() {
+          child?.stdin?.end();
+          closeStream();
+        },
+        async supportedModels() {
+          return [];
+        },
+        async supportedCommands() {
+          return [];
+        },
+        async setPermissionMode() {},
+        async setModel() {},
+        async applyFlagSettings() {},
+        [Symbol.asyncIterator]() {
+          return this;
+        },
+      } as Query;
+    },
+  });
+  const handle = await createTestPaseoDaemon({ agentClients: { claude } });
+  try {
+    const agent = await handle.daemon.agentManager.createAgent(
+      { provider: "claude", cwd: handle.paseoHome },
+      undefined,
+      { workspaceId: undefined },
+    );
+    await handle.daemon.agentManager.runAgent(agent.id, "warm up");
+    await processReady;
+
+    const reloaded = await handle.daemon.agentManager.reloadAgentSession(agent.id);
+    expect(reloaded.id).toBe(agent.id);
+    expect(reloaded.lifecycle).toBe("idle");
+    expect(firstChild?.exitCode).toBe(0);
+  } finally {
+    if (firstChild && firstChild.exitCode === null && firstChild.signalCode === null) {
+      const exited = once(firstChild, "exit");
+      firstChild.kill("SIGKILL");
+      await exited;
+    }
+    await handle.close();
+  }
+}, 30_000);
 
 test("shutdown finishes promptly when a persisted ACP plugin reopen is still streaming history replay", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "paseo-shutdown-acp-replay-"));

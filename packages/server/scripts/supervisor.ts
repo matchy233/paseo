@@ -7,7 +7,8 @@ import {
 import { signalProcessTree } from "../src/utils/tree-kill.js";
 
 const WORKER_HEARTBEAT_INTERVAL_MS = 1_000;
-const WORKER_TERMINATION_GRACE_MS = 10_000;
+// Exceeds DAEMON_WORKER_SHUTDOWN_TIMEOUT_MS (25s) so the worker closes agents and DB before force-kill.
+export const WORKER_TERMINATION_GRACE_MS = 28_000;
 
 interface SupervisorLogFileOptions {
   path: string;

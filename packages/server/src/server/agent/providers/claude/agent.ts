@@ -187,6 +187,13 @@ import { execCommand } from "../../../../utils/spawn.js";
 import { composeSystemPromptParts } from "../../system-prompt.js";
 
 const fsPromises = promises;
+const CLAUDE_CLOSE_GRACEFUL_TIMEOUT_MS = 5_000;
+const CLAUDE_CLOSE_FORCE_TIMEOUT_MS = 2_000;
+// Worst-case Windows stdinClosed overhead: 1.5s pre-snapshot + 1.5s post-query + 2s post-exit cleanup
+// (taskkill runs inside forceTimeoutMs). Keeps 5s (agentMessages.close) + 12s (Claude) + 5s (flush) = 22s < 25s worker timeout.
+const CLAUDE_CLOSE_OVERHEAD_MS = 5_000;
+export const CLAUDE_SESSION_CLOSE_TIMEOUT_MS =
+  CLAUDE_CLOSE_GRACEFUL_TIMEOUT_MS + CLAUDE_CLOSE_FORCE_TIMEOUT_MS + CLAUDE_CLOSE_OVERHEAD_MS;
 const CLAUDE_SETTING_SOURCES: NonNullable<ClaudeOptions["settingSources"]> = [
   "user",
   "project",
@@ -2596,6 +2603,7 @@ class ClaudeContextUsageState {
 class ClaudeAgentSession implements AgentSession {
   readonly provider = "claude" as const;
   readonly capabilities = CLAUDE_CAPABILITIES;
+  readonly closeTimeoutMs = CLAUDE_SESSION_CLOSE_TIMEOUT_MS;
 
   private readonly config: ClaudeAgentConfig;
   private readonly launchEnv?: Record<string, string>;
@@ -3540,8 +3548,8 @@ class ClaudeAgentSession implements AgentSession {
     if (this.childProcess) {
       const result = await terminateWithTreeKill(this.childProcess, {
         stdinClosed: true,
-        gracefulTimeoutMs: 5_000,
-        forceTimeoutMs: 2_000,
+        gracefulTimeoutMs: CLAUDE_CLOSE_GRACEFUL_TIMEOUT_MS,
+        forceTimeoutMs: CLAUDE_CLOSE_FORCE_TIMEOUT_MS,
       });
       if (result === "kill-timeout") {
         this.logger.warn(
@@ -4053,8 +4061,8 @@ class ClaudeAgentSession implements AgentSession {
     if (retiredChild) {
       await terminateWithTreeKill(retiredChild, {
         stdinClosed: true,
-        gracefulTimeoutMs: 5_000,
-        forceTimeoutMs: 2_000,
+        gracefulTimeoutMs: CLAUDE_CLOSE_GRACEFUL_TIMEOUT_MS,
+        forceTimeoutMs: CLAUDE_CLOSE_FORCE_TIMEOUT_MS,
       }).catch(() => {
         /* process may already be dead */
       });

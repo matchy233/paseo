@@ -2350,7 +2350,7 @@ async function closeAllAgents(logger: Logger, agentManager: AgentManager): Promi
       try {
         await withTimeout({
           promise: agentManager.closeAgent(agent.id),
-          timeoutMs: AGENT_CLOSE_TIMEOUT_MS,
+          timeoutMs: agentManager.getAgentCloseTimeoutMs(agent.id, AGENT_CLOSE_TIMEOUT_MS),
           label: `close agent ${agent.id}`,
         });
       } catch (err) {

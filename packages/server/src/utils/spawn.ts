@@ -1,4 +1,5 @@
 import type { ChildProcess } from "node:child_process";
+import path from "node:path";
 import {
   spawnProcess as spawnCli,
   execCommand as execCli,
@@ -12,6 +13,20 @@ import {
 } from "../server/paseo-env.js";
 
 export { stripAppImageRuntimeEnv, stripLinuxDesktopRuntimeEnv };
+
+/**
+ * Windows PowerShell by its install path. Process identity must not depend on the caller's
+ * PATH: a daemon or terminal worker can run with a PATH that does not reach System32.
+ */
+export function windowsPowerShellPath(env: NodeJS.ProcessEnv = process.env): string {
+  return path.win32.join(
+    env.SystemRoot ?? env.SYSTEMROOT ?? "C:\\Windows",
+    "System32",
+    "WindowsPowerShell",
+    "v1.0",
+    "powershell.exe",
+  );
+}
 
 interface ExternalEnvOptions {
   baseEnv?: ProcessEnvRecord;

@@ -9,7 +9,7 @@ import { createStopCommandRunner, type StopCommandDeps } from "./stop.js";
 // The daemon the gate is checked against: a connection whose server_info may or may not
 // advertise terminalsSurviveRestart, and that records any shutdown it is asked for.
 function createFakeDaemon(features: { terminalsSurviveRestart?: boolean } = {}) {
-  const shutdownRequests: Array<{ keepTerminals?: boolean }> = [];
+  const shutdownRequests: Array<{ keepTerminals?: boolean; timeout?: number }> = [];
   const deps: StopCommandDeps = {
     connectToDaemon: async () => ({
       getLastServerInfoMessage: () => ({
@@ -19,7 +19,10 @@ function createFakeDaemon(features: { terminalsSurviveRestart?: boolean } = {}) 
         features,
       }),
       shutdownServer: async (options) => {
-        shutdownRequests.push({ keepTerminals: options?.keepTerminals });
+        shutdownRequests.push({
+          keepTerminals: options?.keepTerminals,
+          timeout: options?.timeout,
+        });
         return { status: "shutdown_requested", clientId: "fake-client", requestId: "fake-request" };
       },
       close: async () => undefined,
@@ -93,7 +96,15 @@ describe("daemon stop --keep-terminals", () => {
       { daemonTarget: { kind: "endpoint", host: "127.0.0.1:7777" }, keepTerminals: true },
       daemon.deps,
     );
-    expect(daemon.shutdownRequests).toEqual([{ keepTerminals: true }]);
+    expect(daemon.shutdownRequests).toEqual([expect.objectContaining({ keepTerminals: true })]);
+  });
+
+  test("defaults graceful stop timeout to 30 seconds to accommodate slow agent shutdown", async () => {
+    const daemon = createFakeDaemon({ terminalsSurviveRestart: true });
+    await stop({ daemonTarget: { kind: "endpoint", host: "127.0.0.1:7777" } }, daemon.deps);
+    expect(daemon.shutdownRequests).toHaveLength(1);
+    expect(daemon.shutdownRequests[0]?.timeout).toBeGreaterThan(25_000);
+    expect(daemon.shutdownRequests[0]?.timeout).toBeLessThanOrEqual(30_000);
   });
 
   test("rejects --force with --keep-terminals before contacting the daemon", async () => {

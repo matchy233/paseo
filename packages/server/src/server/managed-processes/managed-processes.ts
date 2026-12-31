@@ -4,22 +4,10 @@ import path from "node:path";
 import type { Logger } from "pino";
 import { z } from "zod";
 import { writeJsonFileAtomic } from "../atomic-file.js";
-import { execCommand } from "../../utils/spawn.js";
+import { execCommand, windowsPowerShellPath } from "../../utils/spawn.js";
 import type { ProcessTerminator, TreeKillTarget } from "../../utils/tree-kill.js";
 
-/**
- * Windows PowerShell by its install path. Process identity must not depend on the caller's
- * PATH: a daemon or terminal worker can run with a PATH that does not reach System32.
- */
-export function windowsPowerShellPath(env: NodeJS.ProcessEnv = process.env): string {
-  return path.win32.join(
-    env.SystemRoot ?? env.SYSTEMROOT ?? "C:\\Windows",
-    "System32",
-    "WindowsPowerShell",
-    "v1.0",
-    "powershell.exe",
-  );
-}
+export { windowsPowerShellPath };
 
 const MANAGED_PROCESS_GRACEFUL_SHUTDOWN_TIMEOUT_MS = 5_000;
 const MANAGED_PROCESS_FORCE_SHUTDOWN_TIMEOUT_MS = 1_000;

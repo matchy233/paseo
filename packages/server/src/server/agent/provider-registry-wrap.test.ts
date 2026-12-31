@@ -62,6 +62,7 @@ class FakeSession implements AgentSession {
   readonly provider = "claude";
   id = "session-1";
   capabilities = CAPABILITIES;
+  closeTimeoutMs: number | undefined = 10_000;
   initialTimeline: ImportedTimelineEntry[] = [
     { item: { type: "assistant_message", id: "initial", text: "Provider setup" } },
   ];
@@ -224,6 +225,9 @@ describe("wrapSessionProvider", () => {
     expect(wrapped.id).toBe("session-2");
     expect(wrapped.capabilities).toEqual(session.capabilities);
     expect(wrapped.initialTimeline).toEqual(session.initialTimeline);
+    expect(wrapped.closeTimeoutMs).toBe(10_000);
+    session.closeTimeoutMs = undefined;
+    expect(wrapped.closeTimeoutMs).toBeUndefined();
     session.steerActiveTurn = undefined;
     expect(wrapped.steerActiveTurn).toBeUndefined();
   });

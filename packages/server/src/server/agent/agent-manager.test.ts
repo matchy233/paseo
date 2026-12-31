@@ -3876,6 +3876,129 @@ test.each(["hang", "reject"])(
   },
 );
 
+test("reload extends its close deadline for sessions declaring closeTimeoutMs without raising the default for other providers", async () => {
+  vi.useFakeTimers();
+  const workdir = mkdtempSync(join(tmpdir(), "agent-manager-reload-close-budget-"));
+  const storage = new AgentStorage(join(workdir, "agents"), logger);
+
+  class DelayedCloseSession extends TestAgentSession {
+    readonly closeTimeoutMs?: number;
+    private readonly closeDelayMs: number;
+    readonly closeStarted = deferred<void>();
+    closed = false;
+
+    constructor(
+      config: AgentSessionConfig,
+      options: { closeDelayMs: number; closeTimeoutMs?: number },
+    ) {
+      super(config);
+      this.closeDelayMs = options.closeDelayMs;
+      this.closeTimeoutMs = options.closeTimeoutMs;
+    }
+
+    override async close(): Promise<void> {
+      this.closeStarted.resolve();
+      await new Promise<void>((resolve) => {
+        setTimeout(() => {
+          this.closed = true;
+          resolve();
+        }, this.closeDelayMs);
+      });
+    }
+  }
+
+  class DelayedCloseClient extends TestAgentClient {
+    firstSession: DelayedCloseSession | null = null;
+    constructor(private readonly options: { closeDelayMs: number; closeTimeoutMs?: number }) {
+      super();
+    }
+
+    override async createSession(config: AgentSessionConfig): Promise<AgentSession> {
+      this.firstSession = new DelayedCloseSession(config, this.options);
+      return this.firstSession;
+    }
+
+    override async resumeSession(
+      _handle: AgentPersistenceHandle,
+      config?: Partial<AgentSessionConfig>,
+    ): Promise<AgentSession> {
+      return new TestAgentSession({
+        provider: config?.provider ?? "claude",
+        cwd: config?.cwd ?? workdir,
+      });
+    }
+  }
+
+  const claudeClient = new DelayedCloseClient({ closeDelayMs: 5_500, closeTimeoutMs: 10_000 });
+  const codexClient = new DelayedCloseClient({ closeDelayMs: 5_500 });
+  const shortBudgetClient = new DelayedCloseClient({ closeDelayMs: 0, closeTimeoutMs: 1_000 });
+  const manager = new AgentManager({
+    clients: { claude: claudeClient, codex: codexClient, pi: shortBudgetClient },
+    registry: storage,
+    logger,
+  });
+
+  try {
+    const claudeAgent = await manager.createAgent({ provider: "claude", cwd: workdir }, undefined, {
+      workspaceId: undefined,
+    });
+    const codexAgent = await manager.createAgent({ provider: "codex", cwd: workdir }, undefined, {
+      workspaceId: undefined,
+    });
+    const piAgent = await manager.createAgent({ provider: "pi", cwd: workdir }, undefined, {
+      workspaceId: undefined,
+    });
+
+    expect(manager.getAgentCloseTimeoutMs(claudeAgent.id, 5_000)).toBe(10_000);
+    expect(manager.getAgentCloseTimeoutMs(codexAgent.id, 5_000)).toBe(5_000);
+    expect(manager.getAgentCloseTimeoutMs(piAgent.id, 5_000)).toBe(5_000);
+    expect(manager.getAgentCloseTimeoutMs("missing-agent", 5_000)).toBe(5_000);
+
+    const claudeReload = manager.reloadAgentSession(claudeAgent.id).then(
+      (agent) => ({ ok: true as const, agent }),
+      (error: unknown) => ({ ok: false as const, error }),
+    );
+    const codexReload = manager.reloadAgentSession(codexAgent.id).then(
+      (agent) => ({ ok: true as const, agent }),
+      (error: unknown) => ({ ok: false as const, error }),
+    );
+
+    await Promise.all([
+      claudeClient.firstSession!.closeStarted.promise,
+      codexClient.firstSession!.closeStarted.promise,
+    ]);
+
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(await codexReload).toEqual({
+      ok: false,
+      error: expect.objectContaining({
+        message: "Timed out closing previous session during refresh",
+      }),
+    });
+
+    await vi.advanceTimersByTimeAsync(2_500);
+    const claudeOutcome = await claudeReload;
+    expect(claudeOutcome).toEqual({
+      ok: true,
+      agent: expect.objectContaining({ id: claudeAgent.id, lifecycle: "idle" }),
+    });
+    expect(claudeClient.firstSession?.closed).toBe(true);
+
+    const closing = Promise.all([
+      manager.closeAgent(claudeAgent.id),
+      manager.closeAgent(codexAgent.id),
+      manager.closeAgent(piAgent.id),
+    ]);
+    await vi.advanceTimersByTimeAsync(5_500);
+    await closing;
+  } finally {
+    vi.useRealTimers();
+    await manager.flush();
+    await storage.flush();
+    rmSync(workdir, { recursive: true, force: true });
+  }
+});
+
 test("cancelAgentRun preserves running state when the provider interrupt hangs", async () => {
   const fixture = await createControlledInterruptFixture({
     name: "interrupt-timeout",
