@@ -16,8 +16,10 @@ fn main() {
     // scope for it to fall back on. Node's own answer is that the host process
     // exports the Node-API functions, so that is what this does: the executable
     // re-exports each of the VM's `napi_*`/`node_api_*` names, forwarded to
-    // `hermesvm.dll`. Addons that use node-gyp's delay-load hook (the default)
-    // then reach this process instead of looking for `node.exe` on disk.
+    // the engine DLL that declared them. Addons that use node-gyp's delay-load
+    // hook (the default) then reach this process instead of looking for
+    // `node.exe` on disk. V8 currently ships no Node-API list, so this is a
+    // no-op on the Windows V8 build.
     //
     // It is a no-op on macOS and Linux, where an addon's imports resolve against
     // whatever is already loaded and need no forwarding. Declare it once, before
@@ -160,9 +162,9 @@ fn emit_relocatable_rpaths(app_name: &str) {
 
 /// Windows has no rpath: the loader finds a DLL next to the executable or on
 /// `PATH`, so every directory the runtime reports as holding a shared library
-/// (the Hermes binary directory in particular) is copied into the profile
+/// (`jsi.dll` and `v8.dll` in particular) is copied into the profile
 /// directory that receives this app's executable. Without this the app builds
-/// and then fails to start with "hermesvm.dll was not found".
+/// and then fails to start with a missing-DLL error.
 fn stage_shared_libraries<'a>(dirs: impl Iterator<Item = &'a str>) {
     let out_dir = std::path::PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR is set"));
     let profile_dir = out_dir
