@@ -66,7 +66,6 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           npm run gpui:install
-          node packages/app/gpui/node_modules/@react-native-gpui/hermes/scripts/fetch-binaries.mjs
       - name: Test Windows packaging and interface fonts
         run: |
           $PSNativeCommandUseErrorActionPreference = $true

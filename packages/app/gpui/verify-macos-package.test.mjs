@@ -581,9 +581,9 @@ test("Windows GPUI packages require x64 PE files and a graphical executable", ()
   verifyWindowsBinary("Paseo-GPUI.exe", pe);
   pe.writeUInt16LE(3, 172);
   assert.throws(() => verifyWindowsBinary("Paseo-GPUI.exe", pe), /GUI/);
-  verifyWindowsBinary("hermesvm.dll", pe);
+  verifyWindowsBinary("v8.dll", pe);
   pe.writeUInt16LE(0xaa64, 84);
-  assert.throws(() => verifyWindowsBinary("hermesvm.dll", pe), /x64/);
+  assert.throws(() => verifyWindowsBinary("v8.dll", pe), /x64/);
   assert.throws(() => verifyWindowsBinary("jsi.dll", Buffer.from("not PE")), /PE/);
 });
 
