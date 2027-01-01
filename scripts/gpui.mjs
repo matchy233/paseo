@@ -27,7 +27,7 @@ import { prepareWindowsV8, windowsV8Root } from "../packages/app/gpui/windows-v8
 const root = fileURLToPath(new URL("..", import.meta.url));
 const project = path.join(root, "packages/app/gpui");
 const desktopAssetsDir = path.join(root, "packages/desktop/assets");
-const localRuntimePackages = ["cli", "codegen", "core", "hermes", "v8"];
+const localRuntimePackages = ["cli", "codegen", "core", "v8"];
 const gpuiCli = "node_modules/@react-native-gpui/cli/bin/react-native-gpui.js";
 const v8FetchBinariesScript = "node_modules/@react-native-gpui/v8/scripts/fetch-binaries.mjs";
 

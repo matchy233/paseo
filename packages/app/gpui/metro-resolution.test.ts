@@ -351,6 +351,22 @@ const CASES = [
     web: path.join(APP_DIR, "src/pane-find/escape-key.web.ts"),
   },
   {
+    label: "chat find",
+    origin: path.join(APP_DIR, "src/agent-stream/view.tsx"),
+    specifier: "./chat-find",
+    gpui: path.join(APP_DIR, "src/agent-stream/chat-find/index.gpui.tsx"),
+    native: path.join(APP_DIR, "src/agent-stream/chat-find/index.tsx"),
+    web: path.join(APP_DIR, "src/agent-stream/chat-find/index.web.tsx"),
+  },
+  {
+    label: "chat find surface",
+    origin: path.join(APP_DIR, "src/components/markdown/renderer.tsx"),
+    specifier: "../../agent-stream/chat-find/surface",
+    gpui: path.join(APP_DIR, "src/agent-stream/chat-find/surface/index.gpui.tsx"),
+    native: path.join(APP_DIR, "src/agent-stream/chat-find/surface/index.tsx"),
+    web: path.join(APP_DIR, "src/agent-stream/chat-find/surface/index.tsx"),
+  },
+  {
     label: "startup splash logo",
     origin: path.join(APP_DIR, "src/screens/startup-splash-screen.tsx"),
     specifier: "./startup-splash-logo",
@@ -574,6 +590,54 @@ const CASES = [
     native: path.join(APP_DIR, "src/chat-rail/index.native.tsx"),
     web: path.join(APP_DIR, "src/chat-rail/index.web.tsx"),
   },
+  {
+    label: "chat outline rail",
+    origin: path.join(APP_DIR, "src/agent-stream/view.tsx"),
+    specifier: "./chat-outline/rail",
+    gpui: path.join(APP_DIR, "src/agent-stream/chat-outline/rail.gpui.tsx"),
+    native: path.join(APP_DIR, "src/agent-stream/chat-outline/rail.tsx"),
+    web: path.join(APP_DIR, "src/agent-stream/chat-outline/rail.web.tsx"),
+  },
+  {
+    label: "chat outline rail wheel",
+    origin: path.join(APP_DIR, "src/agent-stream/chat-outline/outline-rail/index.tsx"),
+    specifier: "./use-rail-wheel",
+    gpui: path.join(APP_DIR, "src/agent-stream/chat-outline/outline-rail/use-rail-wheel.gpui.ts"),
+    native: path.join(APP_DIR, "src/agent-stream/chat-outline/outline-rail/use-rail-wheel.ts"),
+    web: path.join(APP_DIR, "src/agent-stream/chat-outline/outline-rail/use-rail-wheel.web.ts"),
+  },
+  {
+    label: "chat outline outside press",
+    origin: path.join(APP_DIR, "src/agent-stream/chat-outline/outline-rail/index.tsx"),
+    specifier: "./use-outside-press",
+    gpui: path.join(APP_DIR, "src/agent-stream/chat-outline/outline-rail/use-outside-press.ts"),
+    native: path.join(APP_DIR, "src/agent-stream/chat-outline/outline-rail/use-outside-press.ts"),
+    web: path.join(APP_DIR, "src/agent-stream/chat-outline/outline-rail/use-outside-press.web.ts"),
+  },
+  {
+    label: "window exit",
+    origin: path.join(APP_DIR, "src/agent-stream/chat-outline/outline-rail/index.tsx"),
+    specifier: "@/hooks/use-window-exit",
+    gpui: path.join(APP_DIR, "src/hooks/use-window-exit.ts"),
+    native: path.join(APP_DIR, "src/hooks/use-window-exit.ts"),
+    web: path.join(APP_DIR, "src/hooks/use-window-exit.web.ts"),
+  },
+  {
+    label: "prompt editor",
+    origin: path.join(APP_DIR, "src/rich-text/index.ts"),
+    specifier: "./prompt/prompt-editor",
+    gpui: path.join(APP_DIR, "src/rich-text/prompt/prompt-editor.gpui.tsx"),
+    native: path.join(APP_DIR, "src/rich-text/prompt/prompt-editor.tsx"),
+    web: path.join(APP_DIR, "src/rich-text/prompt/prompt-editor.web.tsx"),
+  },
+  {
+    label: "prompt text",
+    origin: path.join(APP_DIR, "src/rich-text/index.ts"),
+    specifier: "./internal/prompt-text",
+    gpui: path.join(APP_DIR, "src/rich-text/internal/prompt-text.gpui.tsx"),
+    native: path.join(APP_DIR, "src/rich-text/internal/prompt-text.tsx"),
+    web: path.join(APP_DIR, "src/rich-text/internal/prompt-text.web.tsx"),
+  },
 ];
 
 // The file each non-GPUI target resolves: Electron may have its own, otherwise the platform's
@@ -737,6 +801,7 @@ describe("GPUI Metro platform rule", () => {
     const sourceRoots = [
       path.join(APP_DIR, "src") + path.sep,
       path.join(APP_DIR, "../paseo-code-editor/src") + path.sep,
+      path.join(APP_DIR, "../paseo-rich-prompt/src") + path.sep,
       path.join(APP_DIR, "../paseo-ghostty-terminal/src") + path.sep,
       ...extraSourceRoots,
     ];
@@ -931,6 +996,27 @@ describe("GPUI Metro platform rule", () => {
     ).toEqual([]);
   });
 
+  test("the GPUI rich prompt seams reach paseo-rich-prompt and never reach TipTap or paste-input", () => {
+    const editorGraph = walkGpuiImportGraph(
+      path.join(APP_DIR, "src/rich-text/prompt/prompt-editor.gpui.tsx"),
+    );
+    const textGraph = walkGpuiImportGraph(
+      path.join(APP_DIR, "src/rich-text/internal/prompt-text.gpui.tsx"),
+    );
+
+    const richPromptEntry = path.join(APP_DIR, "../paseo-rich-prompt/src/index.ts");
+    expect(editorGraph.visited).toContain(richPromptEntry);
+    expect(textGraph.visited).toContain(richPromptEntry);
+
+    for (const graph of [editorGraph, textGraph]) {
+      expect(
+        [...graph.specifiers].filter(
+          (name) => name.startsWith("@tiptap/") || name === "@mattermost/react-native-paste-input",
+        ),
+      ).toEqual([]);
+    }
+  });
+
   // Only a bundle runs this plugin, and it rejects some export shapes that typecheck.
   test("React Native codegen accepts the native GPUI packages' bindings", () => {
     const { transformSync } = require("@babel/core") as typeof import("@babel/core");
@@ -946,6 +1032,14 @@ describe("GPUI Metro platform rule", () => {
       {
         sources: path.join(GPUI_DIR, "lucide-icon/src"),
         files: ["index.ts", "create-icon.ts", "PaseoLucideIconViewNativeComponent.ts"],
+      },
+      {
+        sources: path.join(APP_DIR, "../paseo-rich-prompt/src"),
+        files: [
+          "index.ts",
+          "PromptEditorViewNativeComponent.ts",
+          "PromptTextViewNativeComponent.ts",
+        ],
       },
     ];
 
@@ -1153,6 +1247,19 @@ describe("GPUI Metro platform rule", () => {
     expect(visited.has(path.join(APP_DIR, "src/root-app.tsx"))).toBe(true);
     expect([...specifiers].filter((name) => name.startsWith("@formatjs/"))).toEqual([]);
   }, 30_000);
+
+  test("GPUI manifest uses V8 only and omits @react-native-gpui/hermes", () => {
+    const manifest = JSON.parse(readFileSync(path.join(GPUI_DIR, "package.json"), "utf8")) as {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+    const allDeps = {
+      ...manifest.dependencies,
+      ...manifest.devDependencies,
+    };
+    expect(allDeps).not.toHaveProperty("@react-native-gpui/hermes");
+    expect(allDeps).toHaveProperty("@react-native-gpui/v8");
+  });
 });
 
 describe("GPUI Metro inline requires", () => {
