@@ -167,6 +167,12 @@ export interface AcpContext {
   sessionId: string;
 }
 
+/** The agent's JSON-RPC error behind a failure. Both fields are absent for any other failure. */
+export interface AcpErrorContext {
+  readonly code?: number;
+  readonly data?: JsonValue;
+}
+
 export interface AcpTurnEndContext extends AcpContext {
   /** The ACP `stopReason` of the reply. */
   stopReason: string;
@@ -316,11 +322,31 @@ export interface AcpSessionObserverContext extends AcpContext {
   /** "replay" only when an existing native session was loaded; otherwise "skip". */
   history: "replay" | "skip";
   /**
+   * Presents the tool calls of another session, such as a subagent's, as Paseo presents the
+   * parent's: updates merged, your `includeToolCall` and transformers applied. `sessionId` is the
+   * one you opened that session as. Each presenter remembers its own calls, so make one per session.
+   */
+  toolCallPresenter(sessionId: string): AcpToolCallPresenter;
+  /**
    * Publishes an event. A `session.opened` beneath a session that is closed or did not advertise
    * `session.subsession` is dropped and logged, and closing a session closes its open descendants,
    * so an observer cannot leave the host with an orphaned session.
    */
   emit(event: AcpSessionObserverEvent): void;
+}
+
+export interface AcpPresentedToolCall {
+  call: AcpToolCallSnapshot;
+  /** The timeline items to emit for this update. Empty when the call shows nothing. */
+  items: readonly ProviderTimelineItem[];
+}
+
+export interface AcpToolCallPresenter {
+  /**
+   * Takes a raw `tool_call` or `tool_call_update` session update. Returns `undefined` for any
+   * other update.
+   */
+  present(update: JsonValue): AcpPresentedToolCall | undefined;
 }
 
 /**
@@ -343,7 +369,8 @@ export interface AcpSessionObserver {
   /**
    * Every notification the agent sends on this connection, including the `session/update` and
    * extension notifications of other native sessions, such as subagents. Those whose
-   * `params.sessionId` differs from `nativeSessionId` reach only observers.
+   * `params.sessionId` differs from `nativeSessionId` reach only observers. A notification
+   * arrives after `onToolCall` has run for every session update sent before it.
    */
   onNotification?(notification: { method: string; params: JsonValue }): void;
   onClose?(): Promise<void> | void;
@@ -372,7 +399,7 @@ export interface AcpTransformer {
    */
   steer?(prompt: ProviderPrompt, context: AcpSteerContext): Promise<"steered" | "pass">;
   /** Rewrites each turn, prompt, request and session failure before Paseo sees it. */
-  error?(error: ProviderError): ProviderError;
+  error?(error: ProviderError, context: AcpErrorContext): ProviderError;
 
   discover?(
     catalog: ProviderCatalog,
